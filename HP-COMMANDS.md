@@ -1,10 +1,10 @@
 # HP コマンドボード
 
-更新：2026-12-02 / 作業 07 — 就寝中の8時間試験
+更新：2026-12-02 / 作業 07 修正版 — 就寝中の自動検証（24時間モード）
 
 ## 寝る前にこの1ブロックを実行
 
-先ほど実機試験を終えた最大12件のTVRI地域局を対象に、約2時間間隔で8時間の低頻度検証を行います。候補間は60秒空けます。同時検証は1件です。既存ツールの連続失敗による停止条件を維持します。
+先ほど実機試験を終えた最大12件のTVRI地域局を対象に、約2時間間隔で24時間モードの低頻度検証を行います。候補間は60秒空けます。同時検証は1件です。既存ツールの連続失敗による停止条件を維持します。
 
 TVRIは公式の無料公開視聴サービスを提供しています。ただし第三者プレーヤー・定期的な技術検証について個別の利用条件は確定していません。今回は放送局自身の公開配信に限った暫定的な低頻度技術試験であり、権利確認済みとして登録するものではありません。既知の制限、認証、地域制限、DRMは回避しません。第三者中継先は対象外です。
 
@@ -70,12 +70,12 @@ idfile = run / "ids.txt"
 idfile.write_text("".join(sid + "\n" for sid, name in selected), encoding="ascii")
 (ops / "night-latest.txt").write_text(run.name + "\n", encoding="utf-8")
 print("=== 作業07 夜間試験開始 ===", flush=True)
-print("対象:", len(selected), "件 / 8時間 / 2時間間隔", flush=True)
+print("対象:", len(selected), "件 / 24時間モード / 2時間間隔", flush=True)
 result = subprocess.run([
     "systemd-inhibit", "--what=sleep:idle", "--mode=block", "--who=WorldTV",
     sys.executable, str(ops / "hp_repeat.py"), "run",
     str(db), str(idfile), str(run / "results"),
-    "--hours", "8", "--interval-min", "120", "--gap-seconds", "60", "--confirm-isolation"
+    "--hours", "24", "--interval-min", "120", "--gap-seconds", "60", "--confirm-isolation"
 ])
 print("=== 作業07 結果 ===", flush=True)
 print("終了コード:", result.returncode)
@@ -98,9 +98,32 @@ sys.exit(result.returncode)
 PY
 ```
 
-開始時に「作業07 夜間試験開始」が表示されたら、途中の確認操作は不要です。停止した場合も記録はローカルに残ります。スリープ抑止ロックの取得は前回成功していますが、Xfceの実際のアイドル時の挙動は未確認です。
+「周回 1 / 固定候補 12件」が表示されれば正常に開始しています。途中の確認操作は不要です。停止した場合も記録はローカルに残ります。スリープ抑止ロックの取得は前回成功していますが、Xfceの実際のアイドル時の挙動は未確認です。
 
-翌朝は「作業07 結果」から「作業07 終了」までをGoogleフォームへ送信してください。まだ実行中なら止めずにそのままで構いません。実配信URL、認証情報、ログ原本、ネットワーク情報は送信しません。
+24時間はツールが対応している最短運転時間です。翌朝まだ実行中でも、そのまま運転を続けて構いません。途中の結果は別のターミナルから下記の読み取り専用コマンドで回収できます。終了していれば「作業07 結果」から「作業07 終了」までをフォームに送ってください。実配信URL、認証情報、ログ原本、ネットワーク情報は送信しません。
+
+## 翌朝の途中結果確認（今夜は実行不要）
+
+```bash
+python3 - <<'PY'
+import csv
+from pathlib import Path
+from collections import Counter
+ops = Path.home() / ".local/share/worldtv/ops"
+name = (ops / "night-latest.txt").read_text().strip()
+p = ops / name / "results/checks.csv"
+print("=== 夜間試験 途中集計 ===")
+if p.is_file():
+    with p.open(encoding="utf-8-sig", newline="") as f:
+        rows = list(csv.DictReader(f))
+    print("記録数:", len(rows))
+    print("結果内訳:", dict(Counter(r.get("status", r.get("result", "")) for r in rows)))
+else:
+    print("検証記録はまだありません")
+print("完了:", (p.parent / "completed.txt").is_file())
+print("=== 集計終了 ===")
+PY
+```
 
 ## 運用ルール
 
