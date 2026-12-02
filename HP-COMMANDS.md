@@ -1,46 +1,71 @@
 # HP コマンドボード
 
-更新：2026-12-03 / 作業 09 — 本体の自動スリープを無効化
+更新：2026-12-03 / 作業 10 — 夜間検証の途中集計と次の対象局の選定
 
-元の検証は停止せず、作業08で使った別のターミナルで実行します。元のターミナルに貼り付けないでください。
+AC電源接続時の自動スリープ無効化は設定済みです。現在の夜間検証はそのまま動かし、別のターミナルで次の調査を進めます。新規の配信接続、DBの変更、電源設定の変更はありません。
 
-AC電源接続時の自動スリープだけを無効化します。画面の消灯時間、ロック設定、ネットワーク、DBは変更しません。管理者権限は使いません。
+FirefoxでF5を押し、下のコードをコピーして、作業09で使用した別のターミナルに貼り付けます。
 
 ```bash
-(
-  set -e
-  echo "=== 作業09 結果 ==="
-  channel=xfce4-power-manager
-  prop=/xfce4-power-manager/inactivity-on-ac
-  version=$(dpkg-query -W -f='${Version}' xfce4-power-manager)
-  echo "Xfce Power Manager: $version"
-  printf '変更前: '
-  xfconf-query -c "$channel" -p "$prop"
-  case "$version" in
-    4.18.*|1:4.18.*) never=14 ;;
-    4.20.*|1:4.20.*) never=0 ;;
-    *)
-      echo "未確認のバージョンです。電源管理画面でシステムの自動スリープを「しない」に設定してください。"
-      xfce4-power-manager-settings >/dev/null 2>&1 &
-      exit 0 ;;
-  esac
-  xfconf-query -c "$channel" -p "$prop" -s "$never"
-  actual=$(xfconf-query -c "$channel" -p "$prop")
-  echo "変更後: $actual"
-  test "$actual" = "$never"
-  echo "AC電源時の自動スリープ無効値を保存しました。"
-  echo "=== 画面の消灯設定（変更なし） ==="
-  xfconf-query -c "$channel" -lv | grep -E 'blank-on-ac|dpms-on-ac'
-  echo "=== 検証プロセス ==="
-  ps -eo pid,stat,etime,wchan:24,comm,args | grep '[h]p_repeat.py run' || true
-  echo "=== 作業09 完了 ==="
-)
+cd ~/.local/share/worldtv/WorldTV-1.2.0 && python3 - <<'PY'
+import csv
+import time
+from pathlib import Path
+from collections import Counter, defaultdict
+from urllib.parse import urlsplit
+
+ops = Path("../ops")
+def read(p):
+    with p.open(encoding="utf-8-sig", newline="") as f:
+        return list(csv.DictReader(f))
+
+print("=== 作業10 結果 ===")
+if hasattr(time, "CLOCK_BOOTTIME"):
+    suspended = time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic()
+    print("OS起動以降の累積サスペンド時間（分）:", round(suspended / 60, 1))
+name = (ops / "night-latest.txt").read_text().strip()
+p = ops / name / "results/checks.csv"
+if p.is_file():
+    rows = read(p)
+    print("夜間検証記録数:", len(rows))
+    print("周回別件数:", dict(Counter(r.get("round", "?") for r in rows)))
+    print("成功・失敗:", dict(Counter(r.get("status", "?") for r in rows)))
+else:
+    print("夜間検証記録なし")
+print("完了:", (p.parent / "completed.txt").is_file())
+
+ids = set((ops / "match/候補ID_確認用.txt").read_text().split())
+local = {r["stream_id"]: r for r in read(ops / "local2.csv") if r["stream_id"] in ids}
+groups = defaultdict(list)
+seen = set()
+for m in read(ops / "match/HP照合.csv"):
+    sid = m["HP配信ID"]
+    if sid in seen or sid not in local or m["照合結果"] != "局ID・フィード一致":
+        continue
+    seen.add(sid)
+    country = m["国"]
+    r = local[sid]
+    try:
+        host = urlsplit(r.get("url") or r.get("stream_url") or "").hostname or "(不明)"
+    except ValueError:
+        host = "(不明)"
+    groups[country].append((host, m["HP局名"]))
+print("=== 主要国の配信元一覧（利用条件調査用） ===")
+for country in ("JP", "PH", "ID", "US", "GB", "AU", "CA", "FR", "IT", "ES"):
+    group = groups.get(country, [])
+    counts = Counter(h for h, n in group)
+    print(country, "候補数:", len(group), "配信元数:", len(counts))
+    for host, n in counts.most_common(8):
+        names = list(dict.fromkeys(name for h, name in group if h == host))[:3]
+        print(" ", ascii(host), n, ascii(names))
+print("=== 作業10 完了 ===")
+PY
 ```
 
-結果をフォームへ送信してください。元の検証はまだ停止しないでください。次の周回に進んだか確認してから、必要であれば再開方法を決めます。
+作業10の結果をフォームに送ってください。配信元の名前と局名は利用条件調査の候補であり、公式または利用許諾済みと自動認定するものではありません。累積サスペンド時間はOS起動以降の総計で、昨夜だけの時間ではありません。
 
-Xfceのバージョンによって「しない」の内部値が異なります。4.18系では14、4.20系では0を使用します。設定値の保存だけでは実際に一晩スリープしないことはまだ証明できません。
+元の検証ターミナルはそのままにしてください。新しい検証は並行して開始しません。
 
 ## 運用ルール
 
-公開可能な汎用コマンドのみ掲載します。認証情報、フォームURL、実配信URL、内部ネットワーク情報は掲載しません。
+公開可能な汎用コマンドのみ掲載します。フォームURL、認証情報、実配信URL、内部ネットワーク情報、実データベースは掲載しません。
