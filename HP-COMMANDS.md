@@ -1,40 +1,33 @@
 # HP コマンドボード
 
-更新：2026-12-02 / 作業 04 — 日本語入力の復旧
+更新：2026-12-02 / 作業 05 — Mozcへの切り替え
 
-作業03の結果は回収済みです。再実行は不要です。
+作業04の結果を受信しました。Fcitx5は動作していますが、現在の入力方式は keyboard-jp（日本語配列の直接入力）です。
 
-## 今回の作業（1ブロック）
-
-Kodiが起動していたら、まず通常の終了操作で閉じてください。Fcitx5（日本語入力サービス）のみを再起動します。OSの再起動、設定ファイルの削除、再インストール、ネットワーク変更はしません。
-
-Firefoxでこのコードをコピーし、ターミナルへ Ctrl + Shift + V で貼り付けて実行します。
+既に日本語変換が復旧している場合は実行不要です。復旧していない場合のみ、下のコードをコピーしてターミナルで実行してください。
 
 ```bash
 (
-  echo "=== 作業04 日本語入力 ==="
-  printf 'Before: '
-  fcitx5-remote
-  fcitx5 -r -d
-  sleep 2
-  printf 'After: '
+  echo "=== 作業05 Mozc確認 ==="
+  dpkg-query -W -f='${Status}\n' fcitx5-mozc 2>/dev/null || true
+  if [ -r "$HOME/.config/fcitx5/profile" ]; then
+    grep -E '^(Name|DefaultIM|Default Layout)=' "$HOME/.config/fcitx5/profile"
+  fi
+  fcitx5-remote -o
+  fcitx5-remote -s mozc
+  sleep 1
+  printf 'State: '
   fcitx5-remote
   printf 'Input method: '
   fcitx5-remote -n
-  printf 'GTK_IM_MODULE=%s\nQT_IM_MODULE=%s\nXMODIFIERS=%s\n' "$GTK_IM_MODULE" "$QT_IM_MODULE" "$XMODIFIERS"
-  echo "=== 作業04 完了 ==="
+  echo "=== 作業05 完了 ==="
 )
 ```
 
-ターミナルの結果表示後、FirefoxのGoogleフォームの入力欄にカーソルを置き、Ctrl + Space または半角/全角を押して「nihongo」と入力し、日本語変換できるか確認します。画面右下の入力アイコンから Mozc を選ぶ方法もあります。
+Firefoxのフォームの入力欄で日本語を試してください。変換できなければ、画面右下の入力アイコンで Mozc が選べるか確認します。実行結果と、日本語入力OKまたはNGをフォームで返してください。
 
-結果はフォームへ送信してください。変換できた場合は「日本語入力OK」、できなければ「Firefox NG」「terminal NG」など、どのアプリで使えなかったかを追記してください。日本語が使えない場合は英語やローマ字で構いません。
-
-## 次の作業
-
-視聴希望候補の配信元と利用条件の整理を進めます。定期検証ツールの起動とスリープ抑止ロックの取得は確認済みです。長時間検証はまだ開始しません。
+設定の削除、追加インストール、OSの再起動は不要です。
 
 ## 運用ルール
 
-- 公開可能な汎用コマンドだけを掲載します。フォームURL、個人情報、認証情報、実配信URL、実データベース、内部ネットワーク情報は掲載しません。
-- 内容を確認してから手動で実行します。管理者権限を使いません。
+公開可能な汎用コマンドのみ掲載します。フォームURLや認証情報、個人情報、実配信URL、実データは掲載しません。管理者権限やネットワーク設定は変更しません。
