@@ -1,71 +1,65 @@
 # HP コマンドボード
 
-更新：2026-12-03 / 作業 10 — 夜間検証の途中集計と次の対象局の選定
+更新：2026-12-03 / 作業 11 — 外出中の稼働記録
 
-AC電源接続時の自動スリープ無効化は設定済みです。現在の夜間検証はそのまま動かし、別のターミナルで次の調査を進めます。新規の配信接続、DBの変更、電源設定の変更はありません。
+元の配信検証は止めず、そのまま継続します。今回のコマンドは別のターミナルで実行します。追加の配信接続、DB変更、電源設定変更はありません。
 
-FirefoxでF5を押し、下のコードをコピーして、作業09で使用した別のターミナルに貼り付けます。
+## 外出前にこの1ブロックだけ実行
 
 ```bash
-cd ~/.local/share/worldtv/WorldTV-1.2.0 && python3 - <<'PY'
+cd ~/.local/share/worldtv/ops &&
+python3 -u - <<'PY'
 import csv
 import time
+import subprocess
 from pathlib import Path
-from collections import Counter, defaultdict
-from urllib.parse import urlsplit
+from datetime import datetime
+from collections import Counter
 
-ops = Path("../ops")
-def read(p):
-    with p.open(encoding="utf-8-sig", newline="") as f:
-        return list(csv.DictReader(f))
-
-print("=== 作業10 結果 ===")
-if hasattr(time, "CLOCK_BOOTTIME"):
-    suspended = time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic()
-    print("OS起動以降の累積サスペンド時間（分）:", round(suspended / 60, 1))
+ops = Path.cwd()
 name = (ops / "night-latest.txt").read_text().strip()
 p = ops / name / "results/checks.csv"
-if p.is_file():
-    rows = read(p)
-    print("夜間検証記録数:", len(rows))
-    print("周回別件数:", dict(Counter(r.get("round", "?") for r in rows)))
-    print("成功・失敗:", dict(Counter(r.get("status", "?") for r in rows)))
-else:
-    print("夜間検証記録なし")
-print("完了:", (p.parent / "completed.txt").is_file())
-
-ids = set((ops / "match/候補ID_確認用.txt").read_text().split())
-local = {r["stream_id"]: r for r in read(ops / "local2.csv") if r["stream_id"] in ids}
-groups = defaultdict(list)
-seen = set()
-for m in read(ops / "match/HP照合.csv"):
-    sid = m["HP配信ID"]
-    if sid in seen or sid not in local or m["照合結果"] != "局ID・フィード一致":
-        continue
-    seen.add(sid)
-    country = m["国"]
-    r = local[sid]
-    try:
-        host = urlsplit(r.get("url") or r.get("stream_url") or "").hostname or "(不明)"
-    except ValueError:
-        host = "(不明)"
-    groups[country].append((host, m["HP局名"]))
-print("=== 主要国の配信元一覧（利用条件調査用） ===")
-for country in ("JP", "PH", "ID", "US", "GB", "AU", "CA", "FR", "IT", "ES"):
-    group = groups.get(country, [])
-    counts = Counter(h for h, n in group)
-    print(country, "候補数:", len(group), "配信元数:", len(counts))
-    for host, n in counts.most_common(8):
-        names = list(dict.fromkeys(name for h, name in group if h == host))[:3]
-        print(" ", ascii(host), n, ascii(names))
-print("=== 作業10 完了 ===")
+log = ops / "outing-monitor.csv"
+value = subprocess.check_output(["xfconf-query", "-c", "xfce4-power-manager", "-p", "/xfce4-power-manager/inactivity-on-ac"], text=True).strip()
+print("AC inactivity setting:", value)
+if value != "14":
+    raise SystemExit("電源設定が想定と異なります。確認してください。")
+def suspend_seconds():
+    return time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic()
+baseline = suspend_seconds()
+start = time.clock_gettime(time.CLOCK_BOOTTIME)
+with log.open("a", encoding="utf-8", newline="") as f:
+    w = csv.writer(f)
+    w.writerow(["time", "additional_suspend_seconds", "records", "rounds", "success", "timeout", "completed"])
+    print("=== 作業11 稼働記録開始 ===")
+    while True:
+        try:
+            rows = []
+            if p.is_file():
+                with p.open(encoding="utf-8-sig", newline="") as source:
+                    rows = list(csv.DictReader(source))
+            count = Counter(r.get("status") for r in rows)
+            rounds = len({r.get("round") for r in rows if r.get("round")})
+            done = (p.parent / "completed.txt").is_file()
+            values = [datetime.now().isoformat(timespec="seconds"), round(max(0, suspend_seconds()-baseline)), len(rows), rounds, count["success"], count["timeout"], done]
+            w.writerow(values)
+            f.flush()
+            print(*values, sep=" | ")
+            if done or time.clock_gettime(time.CLOCK_BOOTTIME)-start >= 86400:
+                break
+        except OSError as e:
+            print("記録エラー:", type(e).__name__)
+        time.sleep(300)
+print("=== 作業11 終了 ===")
 PY
 ```
 
-作業10の結果をフォームに送ってください。配信元の名前と局名は利用条件調査の候補であり、公式または利用許諾済みと自動認定するものではありません。累積サスペンド時間はOS起動以降の総計で、昨夜だけの時間ではありません。
+「作業11 稼働記録開始」と集計1行が表示されたら操作不要です。両方のターミナルを閉じず、PC本体の電源を入れたままにします。モニターは消して構いません。
 
-元の検証ターミナルはそのままにしてください。新しい検証は並行して開始しません。
+この記録プログラムは5分ごとに既存の検証結果と追加のサスペンド時間をローカルCSVに記録します。24時間経過または検証完了時に終了します。スリープが発生すれば復帰時にその時間を記録します。追加のネット通信はしません。
+
+帰宅後、結果をフォームで送るか、次の集計コマンドを実行します。
 
 ## 運用ルール
 
-公開可能な汎用コマンドのみ掲載します。フォームURL、認証情報、実配信URL、内部ネットワーク情報、実データベースは掲載しません。
+フォームURL、認証情報、実配信URL、内部ネットワーク情報、実DBは公開しません。既存の検証を並行起動しません。
