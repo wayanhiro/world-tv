@@ -1,48 +1,83 @@
 # HP COMMAND BOARD
 
-更新：2026-12-03 / 作業28 — 再起動後のKodiをウィンドウモードで起動
+更新：2026-12-03 / 作業29 — NHK Liveの一括配置と起動
 
-作業27のログではPVR Managerの停止、EPG保存、IPTV Simple Clientの終了が完了していました。最後の記録はXRANDRによる画面モード復元です。画面モード切替が原因の可能性があるため、次回はウィンドウモードで起動します。原因の確定ではありません。
+ウィンドウモードで起動できたので、取得済みの公式配布ZIP 7個をまとめて配置します。既存IPTV設定、M3U、番組表、世界TVのDBは変更しません。Kodiの内部DBも直接編集しません。手動配置のため有効化が必要になる場合があります。
 
-Linuxをメニューから通常再起動します。再起動後、Kodiをまだ開かず、Firefoxでこのページを更新し、新しいターミナルを1つ開いて下記を実行してください。
+## 操作
+
+1. Kodiの読み込みが終了してから、KodiのExitを押します。ウィンドウモードで正常に終了するか確認します。
+2. FirefoxでF5。現在のターミナル（$ が出ているもの）で以下を実行します。Kodiがまだ終了していなければ配置せず停止します。
 
 ~~~bash
-(
-set -e
-if pgrep -x kodi.bin >/dev/null || pgrep -x kodi >/dev/null; then
-    echo 'Kodiはすでに起動中です。二重起動しません。'
-    exit 1
-fi
-python3 - <<'PY'
-from pathlib import Path
-import shutil, tempfile, os, re
-p=Path.home()/".kodi/userdata/guisettings.xml"
-if not p.is_file() or p.is_symlink():
-    raise SystemExit("画面設定ファイルが見つかりません。変更なし。")
-s=p.read_text(encoding="utf-8")
-pattern=r'(<setting\b[^>]*\bid="videoscreen\.screenmode"[^>]*>)[^<]*(</setting>)'
-m=list(re.finditer(pattern,s))
-if len(m)!=1:
-    raise SystemExit("画面モード設定を特定できません。変更なし。")
-b=Path(tempfile.mkdtemp(prefix="kodi-window-",dir=Path.home()/".local/share/worldtv"))
-shutil.copy2(p,b/p.name)
-new=re.sub(pattern,lambda x: re.sub(r'\s+default="true"',"",x.group(1))+"WINDOW"+x.group(2),s,count=1)
+cat > /tmp/worldtv_kodi29.py <<'PY'
+from pathlib import Path, PurePosixPath
+import stat, subprocess, tempfile, zipfile, shutil, time
 import xml.etree.ElementTree as ET
-ET.fromstring(new)
-q=p.with_name(".guisettings-worldtv.tmp")
-with q.open("x",encoding="utf-8") as f: f.write(new)
-os.chmod(q,p.stat().st_mode & 0o777)
-os.replace(q,p)
-print("画面モードのみ変更。バックアップ:",b)
+home=Path.home()
+src=home/"Downloads"/"Kodi-NHK-official"
+dest=home/".kodi"/"addons"
+packages=[
+("script.module.certifi","2023.5.7"),
+("script.module.chardet","5.1.0"),
+("script.module.idna","3.10.0"),
+("script.module.urllib3","2.2.3"),
+("script.module.requests","2.31.0"),
+("script.module.t1mlib","4.0.9"),
+("plugin.video.nhklive","4.0.11")]
+def running():
+    return any(subprocess.run(["pgrep","-x",p],stdout=subprocess.DEVNULL).returncode==0 for p in ("kodi","kodi.bin"))
+for _ in range(15):
+    if not running(): break
+    time.sleep(1)
+if running():
+    print("Kodiがまだ終了していません。アドオンは変更していません。")
+    log=home/".kodi/temp/kodi.log"
+    if log.is_file():
+        print("\n".join(log.read_text(errors="replace").splitlines()[-25:]))
+    raise SystemExit(1)
+if not dest.is_dir() or dest.is_symlink(): raise SystemExit("配置先要確認。変更なし。")
+with tempfile.TemporaryDirectory(prefix=".worldtv-stage-",dir=dest.parent) as tmp:
+    stage=Path(tmp)
+    new=[]
+    for i,v in packages:
+        p=src/(i+"-"+v+".zip")
+        target=dest/i
+        if target.exists() or target.is_symlink():
+            if target.is_symlink() or not (target/"addon.xml").is_file():
+                raise SystemExit("既存フォルダ要確認: "+i)
+            e=ET.parse(target/"addon.xml").getroot()
+            if e.get("id")!=i or e.get("version")!=v:
+                raise SystemExit("既存バージョンを保護して停止: "+i)
+            print("既存を維持:",i,v,flush=True)
+            continue
+        with zipfile.ZipFile(p) as z:
+            if sum(x.file_size for x in z.infolist())>100000000: raise ValueError("zip too large")
+            for x in z.infolist():
+                q=PurePosixPath(x.filename)
+                mode=(x.external_attr>>16)&0xffff
+                if q.is_absolute() or ".." in q.parts or not q.parts or q.parts[0]!=i or stat.S_ISLNK(mode):
+                    raise ValueError("unexpected archive path")
+            if z.testzip() is not None: raise ValueError("damaged ZIP")
+            e=ET.fromstring(z.read(i+"/addon.xml"))
+            if e.get("id")!=i or e.get("version")!=v: raise ValueError("metadata mismatch")
+            z.extractall(stage)
+        new.append(i)
+    if running(): raise SystemExit("Kodiが再起動しました。変更なし。")
+    for i in new:
+        if (dest/i).exists() or (dest/i).is_symlink(): raise SystemExit("配置先が変わりました。")
+    for i in new:
+        shutil.move(str(stage/i),str(dest/i))
+        print("配置完了:",i,flush=True)
+print("=== 作業29 配置完了 ===",flush=True)
 PY
-echo '=== 作業28 Kodi起動 ==='
-nohup env XMODIFIERS=@im=none kodi > "$HOME/.local/share/worldtv/kodi-launch28.log" 2>&1 < /dev/null &
-disown
-)
+python3 -m py_compile /tmp/worldtv_kodi29.py &&
+python3 -u /tmp/worldtv_kodi29.py &&
+{ nohup env XMODIFIERS=@im=none kodi > "$HOME/.local/share/worldtv/kodi-launch29.log" 2>&1 < /dev/null & disown; }
 ~~~
 
-Kodiがウィンドウで開いたら、既存のTV一覧が残っていることを確認します。旧IPTV・番組表・M3U・世界TV DBは変更しません。作業23のZIPも保持しています。
+## 起動後
 
-次はKodiホームのAdd-onsにカーソルを合わせ、右側のEnter add-on browserまたは左上の箱アイコンで管理画面を開きます。Video add-onsに直接移動してしまう場合は、画面を報告してください。同じメニュー操作を繰り返す必要はありません。NHK Liveの導入はまだ行っていません。
+ホームのAdd-ons → Video add-onsでNHK Liveを開きます。見つからなければMy add-ons → Video add-ons → NHK Live → Enableを確認します。再生できるかは未確認です。
 
-ウィンドウモードは切り分けのための一時設定です。今後テレビに接続後、全画面に戻せます。
+映像・音声が出るか、または表示されたエラーを報告してください。コードが停止した場合は結果をGoogleフォームに送ってください。既存設定を初期化しないでください。Unknown sourcesを変更する必要はありません。
