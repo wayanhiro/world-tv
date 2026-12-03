@@ -154,6 +154,13 @@ for a in read(D/"15 Exact HP alternatives.csv"):
     if r.get("status")=="success": reject["local_previous_success"]+=1; continue
     if any(candidate_allowed(rank,u,m) for m in M.get(u,())):
         enqueue(rank,n,u,"local exact / public metadata")
+    elif (stream_ok(u) and safehost(host(u)) and public_type(n,str(R[rank].get("category") or "").casefold())
+          and not re.search(r"\b(HBO|Cinemax|ESPN|DAZN|Sky Sports|Digi Sport|Prima Sport|Discovery Channel|Disney Channel|Nickelodeon|Cartoon Network)\b",n,re.I)
+          and urlsplit(u).path.lower().endswith((".m3u8",".ts",".mp4"))
+          and not any(not metadata_allowed(m) for m in M.get(u,()))):
+        # Exact prior station/feed lead, public media path, no known access restriction.
+        # This is a technical test only, never an authorization or publication decision.
+        enqueue(rank,n,u,"local exact / unreviewed public-media lead")
     else: reject["local_source_review"]+=1
 log("A 既存候補:",len(queue),dict(reject))
 # Phase B: current index, including new URLs and official-domain query variants.
@@ -247,7 +254,7 @@ with report.open("w",encoding="utf-8",newline="") as fp:
                     consecutive=0; failures[h]=0
                     if roundname=="new":
                         if rank: newgood.add(rank)
-                        if n not in success: success[n]=u; write_trial()
+                        if n not in success and source!="local exact / unreviewed public-media lead": success[n]=u; write_trial()
                 else:
                     consecutive+=1; failures[h]+=1
                     if failures[h]>=3: halted.add(h)
@@ -275,7 +282,7 @@ with report.open("w",encoding="utf-8",newline="") as fp:
             try: batch(rows,"stability"+str(k),len(rows))
             except (OSError,ValueError,sqlite3.Error,subprocess.SubprocessError) as e: log("安定性測定の問題:",type(e).__name__,str(e)[:200])
 log("集計:",{"/".join(k):v for k,v in total.items()})
-log("新規固定枠成功:",len(newgood),"技術成功局合計:",len(success))
+log("新規固定枠のデコード成功:",len(newgood),"試聴候補局合計:",len(success))
 log("成功局:",", ".join(success))
 log("保存先:",run)
 log("=== 作業42 完了 ===")
