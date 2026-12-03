@@ -1,19 +1,24 @@
 # HP COMMAND BOARD
 
-更新：2026-12-03 / 作業44 — 希望局優先の探索とテレビ接続準備
+更新：2026-12-03 / 作業45 — 明日のTV接続に向けた統合と残りの希望局探索
 
-作業43は30件中17件の技術成功でしたが、希望外の局が多く、同名の別国局も混ざりました。今回は国コードと局名を照合し、米国主要ネットワーク、英語圏主要局、日本・フィリピンの希望局、番組別FAST、サーフ・車・ドキュメンタリー系を優先します。公開配信候補を最大200件、同時1件、低優先度、上限3時間で試験します。候補数はデータ次第です。待機による時間稼ぎはしません。
+作業44は104候補中78件デコード成功、65種類の局・フィード名でした。FUEL TV、Top Gear、BBC Earth、米国主要ネットワーク系列局などが追加されました。配信URLの違い・地域フィード・実際の番組内容は別々に管理します。
 
-既存のKodiで登録した「33 Direct test」フォルダの中に「44 Public TV trial」を新設し、既存の公開放送の技術成功候補をまとめます。既存の11,462局やお気に入り、PVR設定、M3U、EPGは変更しません。新規の技術成功候補は別の試験フォルダに保存し、利用条件・実際の番組内容・地域フィードが未確認のものを通常のPVRへ追加しません。
+作業45では42・43・44の成功結果を実際のURLと局・フィード単位で重複整理し、検索可能なローカル台帳を生成します。さらに未取得の希望局、特定番組FAST、英語・日本語・フィリピン系公開配信候補を最大150件、上限2時間で検証します。既に成功した同じ局・フィードの別URLは原則追加検証しません。45分待機はありません。候補数は実データによります。
 
-FirefoxでF5、ターミナルで以下を実行してください。
+FirefoxでF5。以下を一度だけ実行してください。
 
 ~~~bash
-curl --proto '=https' -fSs --connect-timeout 8 --max-time 30 --max-filesize 1000000 'https://raw.githubusercontent.com/wayanhiro/world-tv/4abcb4d4717ad18abed4a2c1cb51035d1c57e3de/hp-focus44.py' -o /tmp/hp-focus44.py &&
-python3 -m py_compile /tmp/hp-focus44.py &&
-systemd-inhibit --what=sleep:idle --mode=block --who=WorldTV nice -n 12 ionice -c3 python3 -u /tmp/hp-focus44.py
+curl --proto '=https' -fSs --connect-timeout 8 --max-time 30 --max-filesize 1000000 'https://raw.githubusercontent.com/wayanhiro/world-tv/bc224090435161ad392fcbcb91d714e8ef3bb2a9/hp-ready45.py' -o /tmp/hp-ready45.py &&
+python3 -m py_compile /tmp/hp-ready45.py &&
+systemd-inhibit --what=sleep:idle --mode=block --who=WorldTV nice -n 12 ionice -c3 python3 -u /tmp/hp-ready45.py
 ~~~
 
-Kodiを閉じる必要はありません。試聴する場合は Videos → Files → 33 Direct test → 44 Public TV trial を開いてください。再生できない場合は無理に繰り返さなくて構いません。実際の候補数・Kodi再生可否はまだ未確認です。
+完了時に末尾の集計をGoogleフォームへ送ってください。寝る場合はそのまま実行して構いません。候補がなくなれば終了します。途中の結果は保存します。
 
-完了後、末尾の集計をGoogleフォームに送ってください。保存先はデスクトップ World TV / focus44-... です。
+明日使うもの：
+- Kodi → Videos → Files → 33 Direct test → 44 Public TV trial：既存の公開放送試聴候補9件。Kodi再生の成功は個別に確認が必要です。
+- デスクトップ / World TV / START TV 45.html：技術成功候補の重複整理済み台帳。公式サイト候補への参照リンク付き。
+- デスクトップ / World TV / ready45-...：詳細なCSVと追加検証結果。
+
+今回も既存の11,462局、Kodi設定、M3U、EPG、元DBは変更しません。公開索引上のデコード成功と、正当な配信元・日本での利用条件・番組内容の確認は別です。未確認URLを通常のPVRに自動登録しません。今回のHP実行結果は未確認です。
