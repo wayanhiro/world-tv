@@ -1,10 +1,10 @@
 # HP COMMAND BOARD
 
-更新：2026-12-03 / 作業14 — 全カタログ分析とテレビ準備の一括処理
+更新：2026-12-03 / 作業14 改訂版 — 全カタログ分析とテレビ準備の一括処理
 
 作業13が終了してプロンプトが戻っているなら、そのターミナルで下の1ブロックを実行してください。停止した古い24時間試験は再開しません。Kodiは停止したままにします。専用有線LANの隔離を維持します。重要アカウントへのログイン、ネットワーク設定の変更、sudoは不要です。
 
-今回の処理は全カタログの整理、既存結果の回収、公式ページへのHTTP接続確認（最大4並列）、既知の放送事業者との照合候補の技術試験（既存ヘルパーで逐次）、結果の集計をまとめて行います。配信試験は同じDBへの並列起動をしません。公式ページの接続確認は動画再生ではありません。利用条件の確認が取れていない配信は通常視聴リストに自動登録しません。
+今回の処理は全カタログの整理、既存結果の回収、公式ページへのHTTP接続確認（最大4並列）、既知の放送事業者との照合候補の技術試験（既存ヘルパーで逐次）、結果の集計をまとめて行います。配信試験は同じDBへの並列起動をしません。公式ページの接続確認は動画再生ではありません。ABC iviewのコンテンツは公式プレーヤーで視聴します。利用条件の確認が取れていない配信は通常視聴リストに自動登録しません。
 
 ```bash
 cd ~/.local/share/worldtv/WorldTV-1.2.0 &&
@@ -118,6 +118,33 @@ def group(r,u):
     if c=="ES" and n.startswith("24 horas") and h=="rtvelivestream.rtve.es": return "RTVE 24h"
     if c=="IT" and n.startswith("peer tv") and h=="iptv.peer.biz": return "Peer TV"
     if n.startswith("al jazeera english") and h.endswith(".aljazeera.com"): return "Al Jazeera"
+    extra = [
+        ("NHK WORLD",r"nhk world.japan|nhk world tv",("nhkworld.jp","nhk.or.jp","nhkwlive-ojp.akamaized.net","nhkwlive-xjp.akamaized.net")),
+        ("FOX Local",r"fox.*(news|local)|livenow",("fox.com","livenowfox.com","foxla.com","fox5ny.com","fox5atlanta.com","fox26houston.com","fox10phoenix.com","fox13seattle.com","fox32chicago.com","fox2detroit.com","fox4news.com")),
+        ("Scripps News",r"scripps news|newsy",("scrippsnews.com","newsy.com")),
+        ("PBS News",r"pbs news|newshour",("pbs.org",)),
+        ("NASA",r"nasa",("nasa.gov",)),
+        ("Shop Channel",r"shop channel|ショップチャンネル",("shopch.jp",)),
+        ("Weathernews",r"weathernews|ウェザーニュース",("weathernews.jp",)),
+        ("PTV Philippines",r"\\bptv\\b|people.s television",("ptvnews.ph",)),
+        ("GB News",r"gb news",("gbnews.com",)),
+        ("DW",r"\\bdw\\b|deutsche welle",("dw.com","dwamdstream103.akamaized.net")),
+        ("Euronews",r"euronews",("euronews.com",)),
+        ("CNA",r"\\bcna\\b|channel newsasia",("channelnewsasia.com","mediacorp.sg")),
+        ("Arirang",r"arirang",("arirang.com","arirang.co.kr")),
+        ("TaiwanPlus",r"taiwan\\s*plus",("taiwanplus.com",)),
+        ("TRT World",r"trt world",("trtworld.com",)),
+        ("WION",r"\\bwion\\b",("wionews.com",)),
+        ("Global News",r"global news",("globalnews.ca",)),
+        ("Red Bull TV",r"red bull",("redbull.com","redbull.tv")),
+        ("World Surf League",r"world surf league",("worldsurfleague.com",)),
+        ("UN Web TV",r"un web tv|united nations",("un.org",)),
+    ]
+    for label,pattern,domains in extra:
+        if re.search(pattern,n,re.I) and any(h==d or h.endswith("."+d) for d in domains):
+            if label=="NHK WORLD" and "premium" in n: continue
+            if label in ("DW","Euronews") and any(x in n for x in ("arabic","french","spanish","german","russian","persian")): continue
+            return label
     if reviewed(r): return "Reviewed:"+h
     return ""
 
@@ -196,7 +223,7 @@ pages=[
 ("Philippines","ABS-CBN News","https://www.abs-cbn.com/live/news"),
 ("English / FAST","Plex","https://www.plex.tv/watch-free-tv/?lang=ja"),
 ("English / FAST","Pluto TV (region availability)","https://pluto.tv/"),
-("English / International","ABC Australia News","https://iview.abc.net.au/channel/news"),
+("English / International","ABC Australia News","https://iview.abc.net.au/collection/2435"),
 ("English / International","CityNews Toronto","https://toronto.citynews.ca/video/"),
 ("English / International","CityNews Edmonton","https://edmonton.citynews.ca/video/"),
 ("English / International","CityNews Calgary","https://calgary.citynews.ca/video/"),
@@ -205,6 +232,9 @@ pages=[
 ("English / International","Al Jazeera English","https://www.aljazeera.com/video/live/"),
 ("English / International","DW","https://www.dw.com/en/live-tv/s-100825"),
 ("English / International","CNA","https://www.channelnewsasia.com/"),
+("Sports","Red Bull TV","https://www.redbull.com/jp-ja/discover"),
+("Sports","World Surf League","https://www.worldsurfleague.com/"),
+("Sports","DAZN Free (account conditions)","https://www.dazn.com/ja-JP/home"),
 ("Other","RTVE 24h","https://www.rtve.es/play/videos/directo/24h/"),
 ("Other","Peer TV","https://www.peer.tv/en/live-tv"),
 ("Other","TVRI","https://klik.tvri.go.id/"),
@@ -283,9 +313,9 @@ systemd-inhibit --what=sleep:idle --mode=block --who=WorldTV python3 -u /tmp/wor
 
 ## 実行後
 
-「作業14 全カタログ集計」が出れば、追加操作は不要です。終わったら「作業14 最終結果」から下をフォームへ送ってください。全候補CSV、配信URL、DBは送信不要です。デスクトップの World TV / TV START.html は公式ページを開く入口です。日本からの再生確認は別途必要です。正式Kodiリストは未確認の配信を勝手に追加しません。
+「作業14 全カタログ集計」が出れば、追加操作は不要です。終わったら「作業14 全カタログ集計」と「作業14 最終結果」をフォームへ送ってください。全候補CSV、配信URL、DBは送信不要です。デスクトップの World TV / TV START.html は公式ページを開く入口です。日本からの再生確認は別途必要です。正式Kodiリストは未確認の配信を勝手に追加しません。
 
-公式Kodiアドオンの NHK Live も候補です。Kodiの「アドオン」「リポジトリからインストール」「Kodi Add-on repository」「ビデオアドオン」で検索します。利用可能な版がある場合のみ導入します。非公式ZIPや不明なリポジトリは追加しません。
+公式Kodiリポジトリの NHK Live、Red Bull TV、Pluto TV、NewsON も候補です。Kodi 20向け配布状況・日本からの動作は未確認です。Kodiの「アドオン」「リポジトリからインストール」「Kodi Add-on repository」「ビデオアドオン」で検索します。利用可能な版がある場合のみ導入します。非公式ZIPや不明なリポジトリは追加しません。
 
 参考:
 - https://kodi.wiki/view/Add-on:NHK_Live
