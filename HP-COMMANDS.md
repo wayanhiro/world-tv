@@ -1,29 +1,30 @@
 # HP COMMAND BOARD
 
-更新：2026-12-04 / 作業48 — 今夜最後の保存と明朝の視聴準備
+更新：2026-12-04 / 作業49 — 最終仕上げ：Kodi選局ショートカット
 
-作業47はKodiの再生時計と映像・音声ストリームの機械確認が8/10件成功しました。DW EnglishとFOX WeatherはKodiで再生できませんでした。残りの試聴候補・公式視聴入口も維持します。
+作業48でお気に入り21局、既存TV11462局、機械再生確認8局の専用フォルダを確認しました。今回は普段テレビを見るための操作を簡単にします。
 
-今夜の最後の操作で以下を行います。
-- 機械確認に成功した8局を既存の動画ソース内の「00 WATCH NOW」にまとめます。個別STRMと独立したM3Uを保存します。
-- Kodiのお気に入りを読み取り、原本のコピーと名前一覧をHP内に保存します。未登録局を不要とは判定しません。
-- 既存PVRの登録数、グループ、最近の選局履歴を読み取り専用で確認します。履歴は再生成功の証明ではありません。
-- 明朝の使い方をデスクトップの「00 WORLD TV 朝の使い方.html」に保存します。
-- 既存のお気に入り、PVR、11,462局、M3U、EPG、Kodi設定は変更しません。
+Kodiに追加のキーマップを1ファイル作成します。既存のカスタムキーに重複があればそのキーは追加しません。KodiのローカルRPCを利用し、再起動せずキーマップの再読み込みを試みます。視聴していない場合に限り、お気に入り画面が開くことを確認します。既存のお気に入り、PVR、M3U、EPG、画面・音声・ネットワーク設定は変更しません。
 
-FirefoxでF5。以下を一度実行してください。
+FirefoxでF5。以下を一度実行します。
 
 ~~~bash
-curl --proto '=https' -fSs --connect-timeout 8 --max-time 30 --max-filesize 1000000 'https://raw.githubusercontent.com/wayanhiro/world-tv/cb49fc80e85d650ef0ef92233ee043e6e7979e50/hp-final48.py' -o /tmp/hp-final48.py &&
-python3 -m py_compile /tmp/hp-final48.py &&
-python3 -u /tmp/hp-final48.py
+curl --proto '=https' -fSs --connect-timeout 8 --max-time 30 --max-filesize 1000000 'https://raw.githubusercontent.com/wayanhiro/world-tv/a91f232c0cf64a22689db900b66a9341763095b4/hp-handoff49.py' -o /tmp/hp-handoff49.py &&
+python3 -m py_compile /tmp/hp-handoff49.py &&
+python3 -u /tmp/hp-handoff49.py
 ~~~
 
-結果はいつものGoogleフォームに送信しておけば、今夜の作業は終了です。お気に入りの原本はHP内だけに保存し、報告には名前だけを出します。
+Kodiに戻ったら操作します。
 
-明朝：
-Kodi → Videos → Files → 33 Direct test → 00 WATCH NOW
-従来のTVメニューからも選局できます。
-公式サービスはデスクトップの WORLD TV 47.html を開きます。ブラウザのお気に入りの保存場所を維持するため、このファイルは上書きしません。
+- Ctrl+F6：現在のお気に入り一覧（今後の追加も反映）
+- Ctrl+F7：既存TVチャンネル一覧
+- Ctrl+F8：00 WATCH NOW（機械再生確認8局）
 
-テレビ接続後の映像・音声は実機で確認してください。ケーブル到着前には確認できません。今回の試聴8局も機械確認であり、実際の画面と音声、配信条件の確認は必要です。希望226枠や日本の地上波・BS・CSの確保は未完了です。
+上記は今回追加するキーです。実際にキーが反映されたかは実機で確認してください。反映できなくても従来のメニューは使えます。Kodiをわざわざ再起動しないでください。
+
+デスクトップに WORLD TV 操作メモ.txt を作成します。ローカルRPCで読み取れる場合は現在のお気に入り名もHP内に保存します。お気に入り原本のコピーは外部へ送信しません。
+
+結果をGoogleフォームへ送れば今夜の作業は終了です。朝はテレビ接続後に映像・音声を確認し、Kodiを使って選局します。希望局の追加確保、テレビ上での実視聴、リモコン対応は後日の改善です。
+
+参考：https://kodi.wiki/view/Keymap
+https://kodi.wiki/view/Window_IDs
