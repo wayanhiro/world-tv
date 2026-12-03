@@ -1,6 +1,6 @@
 # HP コマンドボード
 
-更新：2026-12-03 / 作業 13 — テレビ視聴を先に完成させる
+更新：2026-12-03 / 作業 13 改訂版 — 明日のテレビ接続を最優先
 
 ## 準備
 
@@ -52,7 +52,8 @@ pages = [
     ("US / English", "Bloomberg TV", "https://www.bloomberg.com/tv"),
     ("US / English", "NASA+", "https://plus.nasa.gov/"),
     ("Japan / Japanese", "TVer", "https://tver.jp/"),
-    ("Japan / Japanese", "NHK ONE (利用条件・登録を確認)", "https://www.web.nhk/"),
+    ("Japan / Japanese", "Rチャンネル 無料テレビ", "https://channel.rakuten.co.jp/"),
+    ("Japan / Japanese", "NHK ONE (利用条件・登録を確認)", "https://www.nhk.jp/"),
     ("Japan / Japanese", "ABEMA", "https://abema.tv/"),
     ("Japan / English", "NHK WORLD-JAPAN", "https://www3.nhk.or.jp/nhkworld/en/live/"),
     ("Philippines", "GMA Kapuso Stream", "https://www.gmanetwork.com/entertainment/kapusostream/"),
@@ -62,7 +63,7 @@ pages = [
     ("Australia / English", "ABC News", "https://www.abc.net.au/news/"),
     ("International / English", "France 24", "https://www.france24.com/en/live"),
     ("International / English", "Al Jazeera English", "https://www.aljazeera.com/video/live/"),
-    ("FAST / Entertainment", "Plex Live TV", "https://www.plex.tv/ja/live-tv-channels/"),
+    ("FAST / Entertainment", "Plex Live TV", "https://www.plex.tv/watch-free-tv/?lang=ja"),
     ("FAST / Entertainment", "Pluto TV (提供地域のみ)", "https://pluto.tv/"),
     ("Indonesia", "TVRI Klik", "https://klik.tvri.go.id/"),
 ]
@@ -82,17 +83,17 @@ parts.append("</html>")
 local = {r["stream_id"]:r for r in read(ops / "local2.csv")}
 a = {}
 for r in read(ops / "watch-a.csv"):
-    for feed in r["公開フィードID"].split("|"):
-        a[(r["公開局ID"].casefold(), feed.strip().casefold())] = r
+    for feed in (r.get("公開フィードID") or "").split("|"):
+        a[((r.get("公開局ID") or "").casefold(), feed.strip().casefold())] = r
 def priority(country, name, meta):
-    lang = (meta.get("言語") or "").casefold()
+    lang = (meta.get("言語") or meta.get("language") or "").casefold()
     brand = (meta.get("ブランド") or "").casefold()
     category = (meta.get("公開カテゴリ") or "").casefold()
     country = country.upper()
-    if country == "JP":
+    if country == "US":
         score = 0
-    elif country == "US":
-        score = 10
+    elif country == "JP":
+        score = 5
     elif country == "PH":
         score = 20
     elif country in ("GB","AU","CA","NZ","IE"):
@@ -153,7 +154,7 @@ for m in read(ops / "match/HP照合.csv"):
     name = clean(m["HP局名"])
     n = name.casefold()
     c = m["国"]
-    meta = a.get((m["公開局ID"].casefold(),m["公開フィードID"].casefold()),{})
+    meta = a.get((m["公開局ID"].casefold(),(m.get("公開フィードID") or "").casefold()),{})
     score, lang, brand, cat = priority(c,name,meta)
     try:
         u = urlsplit(r.get("url") or r.get("stream_url") or "")
@@ -163,7 +164,7 @@ for m in read(ops / "match/HP照合.csv"):
         h, valid = "", False
     g = source_group(c,n,h)
     restricted = any(x in n for x in ("geo-blocked","geoblocked","geo blocked","subscription","pay-per-view","drm"))
-    blocked = r.get("rights_status") == "restricted" or r.get("contract_status") in ("restricted","subscription") or r.get("safety_status") == "avoid"
+    blocked = r.get("rights_status") not in ("unreviewed","confirmed") or r.get("contract_status") not in ("unreviewed","public") or r.get("safety_status") not in ("unreviewed","reviewed")
     state = "restricted_or_avoid" if restricted or blocked else "source_review_candidate" if g and valid else "source_review_required"
     ranked.append((score,sid,c,name,lang,brand,cat,h,g,state))
     if state == "source_review_candidate" and sid.isdecimal():
@@ -176,7 +177,7 @@ ordered = sorted(groups, key=lambda g:min(r[0] for r in groups[g]))
 queues = {}
 for g in ordered:
     items = sorted(groups[g],key=lambda r:(r[0],r[3].casefold()))
-    queues[g] = deque(items[:2 if g == "TVRI regional" else 12])
+    queues[g] = deque(items[:0 if g == "TVRI regional" else 12])
 chosen = []
 while any(queues.values()) and len(chosen)<100:
     for g in ordered:
@@ -216,7 +217,20 @@ print("終了コード:",result.returncode)
 print("検証結果:",dict(Counter(r["status"] for r in checks)))
 for g,score,sid,c,name,h in chosen:
     print(g,ascii(name),status.get(sid,"not_tested"))
-print("権利・利用条件は別途確認。Kodi用の正式M3Uは未作成。")
+approved = []
+for g,score,sid,c,name,h in chosen:
+    r = local[sid]
+    if status.get(sid) == "success" and (r.get("rights_status"),r.get("contract_status"),r.get("safety_status")) == ("confirmed","public","reviewed"):
+        url = r.get("url") or r.get("stream_url") or ""
+        if url and not any(ch in url for ch in ("\r","\n")):
+            approved.append((c,name,url))
+if approved:
+    lines = ["#EXTM3U"]
+    for c,name,url in approved:
+        lines.extend(['#EXTINF:-1 group-title="'+re.sub(r"[^A-Za-z0-9]","",c)+'",'+clean(name),url])
+    (out / "Starter.m3u").write_text("\n".join(lines)+"\n",encoding="utf-8")
+print("利用条件確認済み・技術成功のM3U候補:",len(approved))
+print("権利・利用条件未確認の成功候補は結果CSVに保持します。")
 print("=== 作業13 完了 ===",flush=True)
 sys.exit(result.returncode)
 PY
@@ -228,7 +242,14 @@ python3 -u /tmp/worldtv_tv_ready.py
 
 開始できたら操作不要です。終わったら「作業13 準備結果」と「作業13 結果」の部分を結果フォームへ送ってください。既存の試験の中断で未完了の検証キューが残った場合、既存ヘルパーは自動停止するので結果を送ってください。配信URL全文、認証情報、実DBは送信不要です。
 
-既存プログラムは同時検証1件で設計されており、同じDBへの並行起動はしません。今回は最短対応値の10秒間隔、1周のみで進めます。候補数は実機データに依存します。利用条件が未確認な候補、非公式の中継先、契約制限のある局は正式な視聴リストに自動登録しません。
+既存プログラムは同時検証1件で設計されており、同じDBへの並行起動はしません。今回は実機試験済みのヘルパーで10秒間隔、1周のみで進めます。候補数は実機データに依存します。利用条件が未確認な候補、非公式の中継先、契約制限のある局は正式な視聴リストに自動登録しません。
+
+## 明日テレビに接続する時
+
+1. HDMI等で接続し、テレビの入力を切り替えます。
+2. Linuxのディスプレイとサウンド設定でテレビ側の映像・HDMI音声を選びます。
+3. デスクトップの World TV / START HERE.html をFirefoxで開けば、公式サービスの視聴を試せます。F11で全画面にできます。重要アカウントにはログインしません。
+4. Starter.m3u が生成されていれば利用条件と内容を確認し、KodiのIPTV Simple Clientにローカルファイルとして設定して映像・音声を確認します。生成されなければ正式Kodiリストは未完成です。既存設定は維持します。
 
 ## 次の作業
 
