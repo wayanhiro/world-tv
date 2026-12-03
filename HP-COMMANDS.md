@@ -1,25 +1,31 @@
 # HP COMMAND BOARD
 
-更新：2026-12-03 / 作業37 — 別索引の追加検証とテレビ視聴用メニュー
+更新：2026-12-03 / 作業38 — 既存Kodi登録局とお気に入りの活用
 
-作業36では6局の技術成功を確認しました。固定226枠は保持します。今回は同じ索引の単純な再試験ではなく、Free-TVの別索引と現行の局・フィードIDを使い、主要ニュース・公開放送の候補を追加検証します。無関係な局、認証・地域制限の回避、第三者の有料放送再送信は対象外です。
+作業37では技術成功局が9局になりました。今後は単純な局数ではなく、海外の主要地上波・ケーブル・希望FAST、日本の地デジ・BS・CSなど、実際に見たい放送を優先します。
 
-あわせて、既存成功局の試聴ファイルと28の放送局・公式サービスの入口を新しい視聴フォルダにまとめます。公式サイトへのリンクは直接配信や日本からの視聴成功を意味しません。
+既存KodiのTVデータベースを読み取り専用で調べ、全登録局名・グループ・お気に入り・希望226枠との名前照合をまとめます。Kodiの設定、チャンネル、M3U、番組表、世界TV DBには変更を加えません。名前一致は候補であって、同じ国・地域フィード、再生可否、配信権の確定ではありません。現在のお気に入りも維持します。
 
-FirefoxでF5。現在のターミナルで以下を実行します。Kodiを閉じる必要はありません。再生中なら停止しておきます。
+FirefoxでF5。現在のターミナルで以下を実行します。
 
 ~~~bash
-curl --proto '=https' -fSs --connect-timeout 8 --max-time 30 --max-filesize 1000000 'https://raw.githubusercontent.com/wayanhiro/world-tv/dce71766b9950f859ae0e75a3853a06625cc0856/hp-tv-ready37.py' -o /tmp/hp-tv-ready37.py &&
-python3 -m py_compile /tmp/hp-tv-ready37.py &&
-systemd-inhibit --what=sleep:idle --mode=block --who=WorldTV python3 -u /tmp/hp-tv-ready37.py
+curl --proto '=https' -fSs --connect-timeout 8 --max-time 30 --max-filesize 1000000 'https://raw.githubusercontent.com/wayanhiro/world-tv/7ec35c08c3c34e93225dfec615e7edeba59a5521/hp-kodi-inventory38.py' -o /tmp/hp-kodi-inventory38.py &&
+python3 -m py_compile /tmp/hp-kodi-inventory38.py &&
+python3 -u /tmp/hp-kodi-inventory38.py
 ~~~
 
-処理中の追加操作は不要です。候補数は実際の索引に依存します。最大100候補・120分ですが、取得できた候補が少なければ早く終わります。結果は逐次保存。既存PVR、M3U、番組表、世界TV本番DBは変更しません。
+結果をGoogleフォームへ送信してください。配信URLや認証情報は報告に含めません。
 
-完了後、末尾の集計をGoogleフォームへ送ってください。デスクトップの World TV / START TV 37.html をFirefoxで開くと公式視聴ページ一覧を使えます。新しい ready37-... / Kodi trial には技術成功のSTRMとM3Uが入ります。利用条件確認後、KodiのVideos / Filesで開けます。NHK以外のKodiでの実再生はまだ確認していません。
+出力先の selection38-... フォルダに以下を作成します。
 
-ソース:
-https://github.com/wayanhiro/world-tv/blob/dce71766b9950f859ae0e75a3853a06625cc0856/hp-tv-ready37.py
-https://github.com/Free-TV/IPTV
-https://channel.rakuten.co.jp/
-https://www.plex.tv/ja/live-tv-channels/
+- Channel finder.html: Firefoxで局名を検索できるローカル選局一覧。希望枠やお気に入り名との一致に絞り込めます。
+- Kodi channels.csv: 全TV登録局
+- Kodi favorites.csv: お気に入り名と種類
+- 226 Kodi name matches.csv: 希望枠ごとの候補数・名前
+
+Kodi内で視聴条件を確認できる局を実際に試聴し、気に入った局はコンテキストメニューの Add to favourites で登録します。お気に入り登録後にこの作業を再実行すれば新しい一覧を作れます。お気に入りの名前が同じだけでは配信URLの一意な特定にはならないので、後で照合します。
+
+今回は通信による再生検証ではなく、既存環境の選局を効率化します。手動確認済みと技術検証済みは区別します。
+
+参照 https://kodi.wiki/view/Databases/TV
+https://kodi.wiki/view/Favourites.xml
