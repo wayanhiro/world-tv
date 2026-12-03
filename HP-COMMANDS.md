@@ -1,12 +1,24 @@
 # HP COMMAND BOARD
 
-更新：2026-12-03 / 作業30 — 終了フリーズの記録・復旧・NHK Live一括配置
+更新：2026-12-03 / 作業31 — 作業30の実行ファイル名を修正
 
-ウィンドウモードでもExit後に終了しないため、ログを保存し、終了処理を確認してKodiのみ停止した上で、取得済みの公式配布ZIP 7個をまとめて配置します。既存IPTV設定、M3U、番組表、世界TVのDBは変更しません。Kodiの内部DBも直接編集しません。手動配置のため有効化が必要になる場合があります。
+作業30のPythonファイルは作成済みですが、実行時のファイル名が29のままだったため処理は始まっていません。29は不要です。既存の30のスクリプトを使用します。
 
-## 操作
+FirefoxでF5を押し、現在のターミナル（$が表示されている方）で以下だけ実行してください。
 
-Exitはすでに押しているので、もう押しません。Firefoxへ切り替えてF5。現在のターミナル（$ が出ているもの）で以下を1回実行します。ログ保存、Kodiの停止、ZIP配置、再起動をまとめて実行します。ログに終了処理の記録がなければ、強制終了せず停止します。
+~~~bash
+python3 -m py_compile /tmp/worldtv_kodi30.py &&
+python3 -u /tmp/worldtv_kodi30.py &&
+{ nohup env XMODIFIERS=@im=none kodi > "$HOME/.local/share/worldtv/kodi-launch30.log" 2>&1 < /dev/null & disown; }
+~~~
+
+終了ログ保存、必要に応じたKodi停止、取得済み7個のZIPの検証と一括配置、再起動を行います。既存設定を削除しません。強制停止による未保存データの影響は否定できません。スクリプトがエラーで停止した場合はそのままGoogleフォームへ送信してください。
+
+「作業30 配置完了」と表示されたら、起動したKodiのAdd-ons → Video add-onsでNHK Liveを開きます。見つからなければMy add-ons → Video add-ons → NHK Live → Enableを確認します。再生結果も報告してください。
+
+参考用に作業30の元のコードを残します。下記は再実行不要です。
+
+<details><summary>作業30の元コード（参照用）</summary>
 
 ~~~bash
 cat > /tmp/worldtv_kodi30.py <<'PY'
@@ -83,13 +95,9 @@ with tempfile.TemporaryDirectory(prefix=".worldtv-stage-",dir=dest.parent) as tm
         print("配置完了:",i,flush=True)
 print("=== 作業30 配置完了 ===",flush=True)
 PY
-python3 -m py_compile /tmp/worldtv_kodi29.py &&
-python3 -u /tmp/worldtv_kodi29.py &&
+python3 -m py_compile /tmp/worldtv_kodi30.py &&
+python3 -u /tmp/worldtv_kodi30.py &&
 { nohup env XMODIFIERS=@im=none kodi > "$HOME/.local/share/worldtv/kodi-launch30.log" 2>&1 < /dev/null & disown; }
 ~~~
 
-## 起動後
-
-ホームのAdd-ons → Video add-onsでNHK Liveを開きます。見つからなければMy add-ons → Video add-ons → NHK Live → Enableを確認します。再生できるかは未確認です。
-
-映像・音声が出るか、または表示されたエラーを報告してください。今回の終了ログも含め、コードの結果をGoogleフォームに送ってください。強制終了によるKodi側の未保存データの損失は完全には否定できません。既存設定を初期化しないでください。Unknown sourcesを変更する必要はありません。
+</details>
