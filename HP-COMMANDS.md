@@ -1,31 +1,28 @@
 # HP COMMAND BOARD
 
-更新：2026-12-03 / 作業38 — 既存Kodi登録局とお気に入りの活用
+更新：2026-12-03 / 作業39 — 見たい局から選ぶ
 
-作業37では技術成功局が9局になりました。今後は単純な局数ではなく、海外の主要地上波・ケーブル・希望FAST、日本の地デジ・BS・CSなど、実際に見たい放送を優先します。
+作業38で既存TV登録数11462件、お気に入り0件を確認しました。ただし226/226という集計は空の項目も数えていたため誤りです。今回は既存の局名と以前の照合候補の別名を使い、実際に候補がある枠だけ数えます。
 
-既存KodiのTVデータベースを読み取り専用で調べ、全登録局名・グループ・お気に入り・希望226枠との名前照合をまとめます。Kodiの設定、チャンネル、M3U、番組表、世界TV DBには変更を加えません。名前一致は候補であって、同じ国・地域フィード、再生可否、配信権の確定ではありません。現在のお気に入りも維持します。
-
-FirefoxでF5。現在のターミナルで以下を実行します。
+FirefoxでF5、現在のターミナルで以下を実行してください。選局ガイドを自動でFirefoxに開きます。
 
 ~~~bash
-curl --proto '=https' -fSs --connect-timeout 8 --max-time 30 --max-filesize 1000000 'https://raw.githubusercontent.com/wayanhiro/world-tv/7ec35c08c3c34e93225dfec615e7edeba59a5521/hp-kodi-inventory38.py' -o /tmp/hp-kodi-inventory38.py &&
-python3 -m py_compile /tmp/hp-kodi-inventory38.py &&
-python3 -u /tmp/hp-kodi-inventory38.py
+curl --proto '=https' -fSs --connect-timeout 8 --max-time 30 --max-filesize 1000000 'https://raw.githubusercontent.com/wayanhiro/world-tv/ce0e07f54ba1463a1d7363d37d2ee9a9c9d1fb5c/hp-priority39.py' -o /tmp/hp-priority39.py &&
+python3 -m py_compile /tmp/hp-priority39.py &&
+python3 -u /tmp/hp-priority39.py &&
+firefox --new-tab "$(cat "$HOME/.local/share/worldtv/ops/selection38-latest.txt")/Priority 39.html" >/dev/null 2>&1 &
 ~~~
 
-結果をGoogleフォームへ送信してください。配信URLや認証情報は報告に含めません。
+## 実際の選局
 
-出力先の selection38-... フォルダに以下を作成します。
+選局ガイドで局名とグループを確認し、KodiのTV → Channelsへ移動。左矢印でサイドメニューを開き、Filterがあれば局名で絞り込みます。視聴条件が確認できる局を選び、映像・音声が出ることを確認します。
 
-- Channel finder.html: Firefoxで局名を検索できるローカル選局一覧。希望枠やお気に入り名との一致に絞り込めます。
-- Kodi channels.csv: 全TV登録局
-- Kodi favorites.csv: お気に入り名と種類
-- 226 Kodi name matches.csv: 希望枠ごとの候補数・名前
+気に入った局の一覧項目を選んでCキー（または右クリック）→ Add to favourites。お気に入り機能が利用できない項目は無理に操作しません。Kodiは終了不要です。
 
-Kodi内で視聴条件を確認できる局を実際に試聴し、気に入った局はコンテキストメニューの Add to favourites で登録します。お気に入り登録後にこの作業を再実行すれば新しい一覧を作れます。お気に入りの名前が同じだけでは配信URLの一意な特定にはならないので、後で照合します。
+1万局全部を今夜見る必要はありません。まず見たい局を数件選んで実際にお気に入り登録を試してください。後でお気に入りをまとめて抽出します。
 
-今回は通信による再生検証ではなく、既存環境の選局を効率化します。手動確認済みと技術検証済みは区別します。
+選局ガイドはローカルの名前照合のみです。同じ地域フィード・配信権・再生可否は確定しません。既存のKodi設定、M3U、世界TV DBは変更しません。
 
-参照 https://kodi.wiki/view/Databases/TV
-https://kodi.wiki/view/Favourites.xml
+末尾の集計をGoogleフォームに送ってください。エラーの場合も同様です。
+参考 https://kodi.wiki/view/Favourites
+https://kodi.wiki/view/Basic_controls
