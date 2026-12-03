@@ -1,19 +1,19 @@
 # HP COMMAND BOARD
 
-更新：2026-12-03 / 作業43 — 待機なしで新規候補を増やす
+更新：2026-12-03 / 作業44 — 希望局優先の探索とテレビ接続準備
 
-作業42は2回目の安定性測定を終え、45分待機中です。今は局の拡充が優先なので、作業42のターミナルでCtrl+Cを押してください。結果は1件ごとに保存済みです。Kodiは閉じません。
+作業43は30件中17件の技術成功でしたが、希望外の局が多く、同名の別国局も混ざりました。今回は国コードと局名を照合し、米国主要ネットワーク、英語圏主要局、日本・フィリピンの希望局、番組別FAST、サーフ・車・ドキュメンタリー系を優先します。公開配信候補を最大200件、同時1件、低優先度、上限3時間で試験します。候補数はデータ次第です。待機による時間稼ぎはしません。
 
-作業43は作業42のデータを引き継ぎ、未検証の別フィード、対象国の放送局自身の公開配信候補、公式FASTサービスの公開候補を探索します。既存18候補についても、局名・国・フィードの索引上の身元を記録します。新規候補最大180件を低優先度・同時1件で試験し、3時間を上限とします。候補数は実データ次第です。今回は45分待機や定期再測定を入れず、有用な検証が終われば終了します。
+既存のKodiで登録した「33 Direct test」フォルダの中に「44 Public TV trial」を新設し、既存の公開放送の技術成功候補をまとめます。既存の11,462局やお気に入り、PVR設定、M3U、EPGは変更しません。新規の技術成功候補は別の試験フォルダに保存し、利用条件・実際の番組内容・地域フィードが未確認のものを通常のPVRへ追加しません。
 
-FirefoxでF5。作業42停止後にプロンプトが戻ったら、以下を実行します。
+FirefoxでF5、ターミナルで以下を実行してください。
 
 ~~~bash
-curl --proto '=https' -fSs --connect-timeout 8 --max-time 30 --max-filesize 1000000 'https://raw.githubusercontent.com/wayanhiro/world-tv/2127c8379cdf44271a101036f48c8f0635b3b4a5/hp-active43.py' -o /tmp/hp-active43.py &&
-python3 -m py_compile /tmp/hp-active43.py &&
-systemd-inhibit --what=sleep:idle --mode=block --who=WorldTV nice -n 12 ionice -c3 python3 -u /tmp/hp-active43.py
+curl --proto '=https' -fSs --connect-timeout 8 --max-time 30 --max-filesize 1000000 'https://raw.githubusercontent.com/wayanhiro/world-tv/4abcb4d4717ad18abed4a2c1cb51035d1c57e3de/hp-focus44.py' -o /tmp/hp-focus44.py &&
+python3 -m py_compile /tmp/hp-focus44.py &&
+systemd-inhibit --what=sleep:idle --mode=block --who=WorldTV nice -n 12 ionice -c3 python3 -u /tmp/hp-focus44.py
 ~~~
 
-既存Kodiのチャンネル、M3U、お気に入り、番組表、本番DBは変更しません。認証・地域制限・DRMは回避しません。カタログの名前や配信成功だけでは局の同一性や権利を確認したことにならないので、通常のPVRには自動追加しません。
+Kodiを閉じる必要はありません。試聴する場合は Videos → Files → 33 Direct test → 44 Public TV trial を開いてください。再生できない場合は無理に繰り返さなくて構いません。実際の候補数・Kodi再生可否はまだ未確認です。
 
-作業43の終了時はGoogleフォームへ末尾の結果を送ってください。出力先はデスクトップの World TV / active43-... です。既存成功候補の照合表、追加候補一覧、検証結果、試聴用ファイルを保存します。今回のHP実行結果は未確認です。
+完了後、末尾の集計をGoogleフォームに送ってください。保存先はデスクトップ World TV / focus44-... です。
