@@ -1,32 +1,25 @@
 # HP COMMAND BOARD
 
-更新：2026-12-03 / 作業36 — 固定226枠の一括探索・デコード・試聴リスト作成
+更新：2026-12-03 / 作業37 — 別索引の追加検証とテレビ視聴用メニュー
 
-作業35の成功5局を引き継ぎ、固定226枠すべてについて最新の公開局・フィード・配信索引と照合します。局の公式サイトと配信先の一致、既知の局別CDN、または日本・世界向けと明示されたFAST配信先を候補にします。一般公開の候補探索であり、索引だけでは権利や日本からの視聴可否は確定しません。既知の制限、認証、DRM、地域制限、特殊ヘッダーは回避しません。
+作業36では6局の技術成功を確認しました。固定226枠は保持します。今回は同じ索引の単純な再試験ではなく、Free-TVの別索引と現行の局・フィードIDを使い、主要ニュース・公開放送の候補を追加検証します。無関係な局、認証・地域制限の回避、第三者の有料放送再送信は対象外です。
 
-全226枠の候補数と除外理由を記録し、最大180候補（各枠最大4候補、前回成功分を含む）のうち新規候補を順にガード付きデコード検証します。前回成功分は同じURLを再試験しません。上限は180分、連続失敗などによる安全停止あり。実際に試験する候補数は公開索引と照合結果で決まります。226局や180候補の再生成功を保証するものではありません。
+あわせて、既存成功局の試聴ファイルと28の放送局・公式サービスの入口を新しい視聴フォルダにまとめます。公式サイトへのリンクは直接配信や日本からの視聴成功を意味しません。
 
-既存PVR・M3U・番組表・世界TV本番DBは変更しません。成功したものから別フォルダに試聴用STRMとM3Uを作ります。通常のPVRリストとは別です。
-
-## 実行
-
-FirefoxでF5、今使っているターミナル（$ が表示される方）で以下だけ実行します。Kodiで再生中なら停止します。Kodiの終了・PCの再起動は不要です。
+FirefoxでF5。現在のターミナルで以下を実行します。Kodiを閉じる必要はありません。再生中なら停止しておきます。
 
 ~~~bash
-curl --proto '=https' -fSs --connect-timeout 8 --max-time 30 --max-filesize 1000000 'https://raw.githubusercontent.com/wayanhiro/world-tv/8d8f094781eb717c38048b3365eecb76c0a05656/hp-direct-batch36.py' -o /tmp/hp-direct-batch36.py &&
-python3 -m py_compile /tmp/hp-direct-batch36.py &&
-systemd-inhibit --what=sleep:idle --mode=block --who=WorldTV python3 -u /tmp/hp-direct-batch36.py
+curl --proto '=https' -fSs --connect-timeout 8 --max-time 30 --max-filesize 1000000 'https://raw.githubusercontent.com/wayanhiro/world-tv/dce71766b9950f859ae0e75a3853a06625cc0856/hp-tv-ready37.py' -o /tmp/hp-tv-ready37.py &&
+python3 -m py_compile /tmp/hp-tv-ready37.py &&
+systemd-inhibit --what=sleep:idle --mode=block --who=WorldTV python3 -u /tmp/hp-tv-ready37.py
 ~~~
 
-実行中はPCから離れて構いません。結果は逐次CSVに保存します。終了後は画面末尾の集計をGoogleフォームへ送ってください。エラーでも同様です。
+処理中の追加操作は不要です。候補数は実際の索引に依存します。最大100候補・120分ですが、取得できた候補が少なければ早く終わります。結果は逐次保存。既存PVR、M3U、番組表、世界TV本番DBは変更しません。
 
-出力:
-- 226 discovery.csv: 固定リスト全枠の最新候補数・除外理由
-- results.csv: 各試験結果
-- Kodi trial/: 成功候補の試聴用STRMとTechnical trial.m3u
-- trial.sqlite3: 今回だけの試験DB
+完了後、末尾の集計をGoogleフォームへ送ってください。デスクトップの World TV / START TV 37.html をFirefoxで開くと公式視聴ページ一覧を使えます。新しい ready37-... / Kodi trial には技術成功のSTRMとM3Uが入ります。利用条件確認後、KodiのVideos / Filesで開けます。NHK以外のKodiでの実再生はまだ確認していません。
 
-デコード成功と実際のKodi再生は別扱いです。NHK以外のKodi再生確認は未完了です。試聴ファイルは利用条件確認後に使います。
-
-ソースコード: https://github.com/wayanhiro/world-tv/blob/8d8f094781eb717c38048b3365eecb76c0a05656/hp-direct-batch36.py
-公開索引仕様: https://github.com/iptv-org/api
+ソース:
+https://github.com/wayanhiro/world-tv/blob/dce71766b9950f859ae0e75a3853a06625cc0856/hp-tv-ready37.py
+https://github.com/Free-TV/IPTV
+https://channel.rakuten.co.jp/
+https://www.plex.tv/ja/live-tv-channels/
