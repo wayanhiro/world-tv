@@ -1,24 +1,27 @@
 # HP COMMAND BOARD
 
-更新：2026-12-03 / 作業45 — 明日のTV接続に向けた統合と残りの希望局探索
+更新：2026-12-03 / 作業46 — 明日のテレビ接続準備
 
-作業44は104候補中78件デコード成功、65種類の局・フィード名でした。FUEL TV、Top Gear、BBC Earth、米国主要ネットワーク系列局などが追加されました。配信URLの違い・地域フィード・実際の番組内容は別々に管理します。
+作業45で成功URL113件、索引上の局・フィード96種類に統合できました。同じ索引から追加探索しても0件だったので、今回は重複検証を繰り返さず、テレビから使う入口を整えます。
 
-作業45では42・43・44の成功結果を実際のURLと局・フィード単位で重複整理し、検索可能なローカル台帳を生成します。さらに未取得の希望局、特定番組FAST、英語・日本語・フィリピン系公開配信候補を最大150件、上限2時間で検証します。既に成功した同じ局・フィードの別URLは原則追加検証しません。45分待機はありません。候補数は実データによります。
+・既存9局の試聴ファイルを新しい選局フォルダにまとめます。
+・成功113URLを対象に、放送局自身の公式ドメインと一致する公開配信候補を抽出します。追加件数はデータによります。
+・日本、米国、カナダ、英国・豪州・フィリピン、サーフィン・自動車等の公式視聴入口28件をテレビ向けの大きな表示でまとめます。
+・現在の画面・音声出力を読み取り専用で確認します。
 
-FirefoxでF5。以下を一度だけ実行してください。
+FirefoxでF5。ターミナルで以下を1回実行してください。
 
 ~~~bash
-curl --proto '=https' -fSs --connect-timeout 8 --max-time 30 --max-filesize 1000000 'https://raw.githubusercontent.com/wayanhiro/world-tv/bc224090435161ad392fcbcb91d714e8ef3bb2a9/hp-ready45.py' -o /tmp/hp-ready45.py &&
-python3 -m py_compile /tmp/hp-ready45.py &&
-systemd-inhibit --what=sleep:idle --mode=block --who=WorldTV nice -n 12 ionice -c3 python3 -u /tmp/hp-ready45.py
+curl --proto '=https' -fSs --connect-timeout 8 --max-time 30 --max-filesize 1000000 'https://raw.githubusercontent.com/wayanhiro/world-tv/d7474f08eb3cdf9301e4bd1e2960d356d414b5cb/hp-tv-start46.py' -o /tmp/hp-tv-start46.py &&
+python3 -m py_compile /tmp/hp-tv-start46.py &&
+python3 -u /tmp/hp-tv-start46.py
 ~~~
 
-完了時に末尾の集計をGoogleフォームへ送ってください。寝る場合はそのまま実行して構いません。候補がなくなれば終了します。途中の結果は保存します。
+明日の操作:
+- Kodi: Videos → Files → 33 Direct test → 46 TV START
+- Firefox: デスクトップの WORLD TV START.html を開く
+- 既存のTVメニューもそのまま使えます。
 
-明日使うもの：
-- Kodi → Videos → Files → 33 Direct test → 44 Public TV trial：既存の公開放送試聴候補9件。Kodi再生の成功は個別に確認が必要です。
-- デスクトップ / World TV / START TV 45.html：技術成功候補の重複整理済み台帳。公式サイト候補への参照リンク付き。
-- デスクトップ / World TV / ready45-...：詳細なCSVと追加検証結果。
+公式入口は日本からの視聴を保証するものではありません。FUEL TV+は有料サービスの条件があり、Top Gearは公式視聴案内へのリンクです。米国系列局の公式ニュースと地上波全番組は別です。技術成功だけで利用条件や局の同一性を確定しません。既存PVR、M3U、番組表、お気に入り、画面設定、音声設定は変更しません。HDMI接続後の解像度や音声は実機確認が必要です。
 
-今回も既存の11,462局、Kodi設定、M3U、EPG、元DBは変更しません。公開索引上のデコード成功と、正当な配信元・日本での利用条件・番組内容の確認は別です。未確認URLを通常のPVRに自動登録しません。今回のHP実行結果は未確認です。
+終了時の集計をGoogleフォームへ送ってください。今回は待機や繰り返し試験はありません。
