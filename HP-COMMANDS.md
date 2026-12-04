@@ -1,5 +1,111 @@
 # HP COMMAND BOARD
 
+更新：2026-12-04 / 作業58 — 正常終了環境の確認と必要な操作設定の復元試験
+
+作業57で終了できたとの報告。PVRが実際にロードされたか、チャンネル数が維持されているかは確認が必要。今回は作業57の環境を読み取り、TV登録数を確認したうえで、お気に入り・キーマップだけを別の試験コピーに復元する。本番の ~/.kodi は一切変更しない。希望226枠も同じ実行結果に出力する。
+
+~~~bash
+bash <<'TEST58'
+set -eu
+umask 077
+R="$HOME"
+U="$(id -u)"
+L="$R/.local/state/worldtv"
+B="$R/.local/bin"
+if pgrep -u "$U" -x kodi.bin >/dev/null; then
+    echo 'Kodiがまだ起動中です。終了してから実行してください。'
+    exit 1
+fi
+P="$(find "$L" -maxdepth 1 -type d -name 'pvr57.*' -printf '%T@ %p\n' | sort -nr | head -1 | cut -d' ' -f2-)"
+test -n "$P" && test -d "$P/home/.kodi" || { echo '作業57の環境なし'; exit 1; }
+echo '=== 希望226枠（Work共有用・URLなし） ==='
+python3 - <<'PY'
+import csv
+from pathlib import Path
+p=Path.home()/"Desktop/World TV/15 Priority shortlist.csv"
+with p.open(encoding="utf-8-sig",newline="") as f: rows=list(csv.DictReader(f))
+if len(rows)!=226 or len({r["rank"] for r in rows})!=226: raise SystemExit("希望枠不一致")
+for r in rows:
+    print(" | ".join(" ".join(str(x).split()) for x in [r["rank"],r.get("representative_country",""),r["name"]]))
+print("=== 希望226枠ここまで ===")
+PY
+echo '=== 作業57の登録状態 ==='
+python3 - "$P/home/.kodi/userdata/Database" "$R/.kodi/userdata/Database" <<'PY'
+from pathlib import Path
+import sqlite3,sys,re
+def count(p):
+    ds=[x for x in Path(p).glob("TV*.db") if re.fullmatch(r"TV\d+\.db",x.name)]
+    if not ds: return 0
+    db=max(ds,key=lambda x:int(x.stem[2:]))
+    with sqlite3.connect(db.resolve().as_uri()+"?mode=ro",uri=True,timeout=5) as c:
+        return c.execute("select count(*) from channels where bIsRadio=0").fetchone()[0]
+def pvr(p):
+    ds=[x for x in Path(p).glob("Addons*.db") if re.fullmatch(r"Addons\d+\.db",x.name)]
+    if not ds: return None
+    db=max(ds,key=lambda x:int(x.stem[6:]))
+    with sqlite3.connect(db.resolve().as_uri()+"?mode=ro",uri=True,timeout=5) as c:
+        return c.execute("select enabled from installed where addonID=?",("pvr.iptvsimple",)).fetchone()
+n=count(sys.argv[1]); old=count(sys.argv[2]); enabled=pvr(sys.argv[1])
+print("作業57 TV登録数:",n,"元のTV登録数:",old)
+print("作業57 PVR有効:",enabled)
+if not enabled or not enabled[0] or n==0 or (old and n<old):
+    raise SystemExit("PVRまたは登録局の復元が未完了。ここで試験を中止。Googleフォームにこの結果を送ってください。")
+PY
+T="$(mktemp -d "$L/restore58.XXXXXX")"
+H="$T/home"
+cp -a "$P/home" "$H"
+for f in favourites.xml keymaps; do
+    if [ -e "$R/.kodi/userdata/$f" ]; then
+        cp -a "$R/.kodi/userdata/$f" "$H/.kodi/userdata/"
+    fi
+done
+if [ -n "$(find "$H" -type l -print -quit)" ]; then
+    echo 'シンボリックリンク検出。起動中止。'
+    exit 1
+fi
+A="${XAUTHORITY:-$R/.Xauthority}"
+restore=0
+if pgrep -u "$U" -x fcitx5 >/dev/null; then restore=1; fi
+restore_input() {
+    if [ "$restore" = 1 ] && ! pgrep -u "$U" -x fcitx5 >/dev/null; then
+        fcitx5 -d >/dev/null 2>&1 || true
+    fi
+}
+trap restore_input EXIT
+if [ "$restore" = 1 ]; then
+    fcitx5-remote -e >/dev/null 2>&1 || true
+    sleep 1
+    pkill -TERM -u "$U" -x fcitx5 2>/dev/null || true
+fi
+echo '=== 作業58 TV＋お気に入り＋キーマップで起動 ==='
+echo 'テレビ一覧とお気に入りを確認し、通常終了。動画はまだ再生しない。'
+set +e
+timeout -k 8s 180s env -u LIBGL_ALWAYS_SOFTWARE HOME="$H" KODI_DATA="$H/.kodi" XDG_CONFIG_HOME="$H/.config" XDG_DATA_HOME="$H/.local/share" XDG_CACHE_HOME="$H/.cache" XAUTHORITY="$A" XMODIFIERS=@im=none kodi > "$T/console.txt" 2>&1
+C=$?
+set -e
+echo "終了コード: $C"
+if pgrep -u "$U" -x kodi.bin >/dev/null; then
+    pkill -TERM -u "$U" -x kodi.bin || true
+    sleep 4
+    if pgrep -u "$U" -x kodi.bin >/dev/null; then
+        pkill -KILL -u "$U" -x kodi.bin || true
+        sleep 2
+    fi
+fi
+pgrep -u "$U" -x kodi.bin || echo 'Kodi停止済み'
+echo "試験保存先: $T"
+echo '作業58 完了'
+TEST58
+~~~
+
+作業57または58の実行結果をGoogleフォームに送ってください。希望226枠の先頭から末尾まで入っていればWork共有も可能。作業58でTV登録数が不足して中止された場合は失敗ではなく、PVR復元を先に修正する判断材料です。元環境のTV登録数だけでは同一チャンネルやお気に入りの動作を保証できないため、試験中に一覧とお気に入りの表示を確認してください。
+
+---
+
+## 作業57（記録）
+
+# HP COMMAND BOARD
+
 更新：2026-12-04 / 作業57 — 正常終了した空のKodiを基準にPVRのみ復元する試験
 
 作業56はPVR無効化を確認したが、グレー画面・タイムアウト124・Kodi残存。通常終了の操作まで正常にできなかったため、PVRが原因かどうかはまだ断定できない。作業55の独立環境を基準にして、通常のKodiデータは一切編集せず、PVRだけ追加した環境で比較する。今回の通常報告に希望226枠もまとめて出力する（別作業不要、局名・国・順位のみ）。
