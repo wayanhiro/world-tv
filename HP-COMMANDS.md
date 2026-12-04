@@ -1,5 +1,110 @@
 # HP COMMAND BOARD
 
+更新：2026-12-04 / 作業56 — 既存KodiのコピーでPVRを無効化して終了比較
+
+作業55では空のKodiが終了できたとの報告。元の環境に含まれる設定・アドオン・DBなどが関係している可能性が高まりました。ただし終了コード0での正常終了だったかも確認してください。
+
+今回は既存環境のコピーの中だけでPVRアドオンを無効化し、通常終了を比較します。元の ~/.kodi を直接編集しません。Kodiが起動中の場合は先に終了します。試験用のコピーを保存するため空き容量を確認します。
+
+~~~bash
+bash <<'TEST56'
+set -eu
+umask 077
+R="$HOME"
+B="$R/.local/bin"
+U="$(id -u)"
+if pgrep -u "$U" -x kodi.bin >/dev/null; then
+    "$B/worldtv-kodi-recover"
+fi
+if pgrep -u "$U" -x kodi.bin >/dev/null; then
+    echo 'Kodiが残っています。試験中止。'
+    exit 1
+fi
+L="$R/.local/state/worldtv"
+mkdir -p "$L"
+T="$(mktemp -d "$L/pvr56.XXXXXX")"
+H="$T/home"
+mkdir -p "$H/.config" "$H/.local/share" "$H/.cache"
+test -d "$R/.kodi/userdata/Database"
+need="$(du -sk "$R/.kodi" | cut -f1)"
+free="$(df -Pk "$T" | awk 'END {print $4}')"
+if [ "$free" -lt "$((need+1048576))" ]; then
+    echo '空き容量不足。元データは未変更。'
+    exit 1
+fi
+echo '=== 既存Kodi環境のコピー ==='
+cp -a "$R/.kodi" "$H/.kodi"
+if [ -n "$(find "$H/.kodi" -type l -print -quit)" ]; then
+    echo 'コピーにシンボリックリンクがあります。安全のため起動せず停止。'
+    exit 1
+fi
+python3 - "$H/.kodi/userdata/Database" <<'PY'
+import sqlite3, sys, re
+from pathlib import Path
+p=Path(sys.argv[1])
+dbs=[x for x in p.glob('Addons*.db') if re.fullmatch(r'Addons\d+\.db',x.name)]
+if not dbs: raise SystemExit('アドオンDBなし。中止。')
+db=max(dbs,key=lambda x:int(x.stem[6:]))
+with sqlite3.connect(db) as c:
+    cols={x[1].lower() for x in c.execute('pragma table_info(installed)')}
+    if not {'addonid','enabled'} <= cols: raise SystemExit('DB形式が異なるため中止。')
+    rows=c.execute("select addonID,enabled from installed where addonID like 'pvr.%'").fetchall()
+    print('PVR設定（コピーのみ）:',rows)
+    if not any(row[1] for row in rows): raise SystemExit('有効なPVRなし。中止。')
+    c.execute("update installed set enabled=0 where addonID like 'pvr.%'")
+    c.commit()
+    print('PVR無効化後:',c.execute("select addonID,enabled from installed where addonID like 'pvr.%'").fetchall())
+PY
+A="${XAUTHORITY:-$R/.Xauthority}"
+restore=0
+if pgrep -u "$U" -x fcitx5 >/dev/null; then restore=1; fi
+restore_input() {
+    if [ "$restore" = 1 ] && ! pgrep -u "$U" -x fcitx5 >/dev/null; then
+        fcitx5 -d >/dev/null 2>&1 || true
+    fi
+}
+trap restore_input EXIT
+if [ "$restore" = 1 ]; then
+    fcitx5-remote -e >/dev/null 2>&1 || true
+    sleep 1
+    pkill -TERM -u "$U" -x fcitx5 2>/dev/null || true
+fi
+echo '=== 作業56 PVRなしのコピーで起動 ==='
+echo 'アドオンを有効にするか聞かれたら No。ホームからExitを一度押してください。'
+set +e
+timeout -k 8s 90s env -u LIBGL_ALWAYS_SOFTWARE HOME="$H" KODI_DATA="$H/.kodi" XDG_CONFIG_HOME="$H/.config" XDG_DATA_HOME="$H/.local/share" XDG_CACHE_HOME="$H/.cache" XAUTHORITY="$A" XMODIFIERS=@im=none kodi > "$T/console.txt" 2>&1
+C=$?
+set -e
+echo "終了コード: $C"
+if pgrep -u "$U" -x kodi.bin >/dev/null; then
+    echo 'Kodiプロセス残存：緊急終了を実行してください'
+else
+    echo 'Kodiプロセス停止済み'
+fi
+python3 - "$H/.kodi/temp/kodi.log" <<'PY'
+from pathlib import Path
+import sys
+p=Path(sys.argv[1])
+if p.exists():
+    lines=p.read_text(errors='replace').splitlines()
+    for i,line in enumerate(lines[-25:],max(1,len(lines)-24)):
+        hits=[k for k in ('XRANDR','PVR','IPTV','shutdown','destroy','stop','exit','error','fatal','windowing') if k.lower() in line.lower()]
+        if hits: print('log',i,','.join(hits))
+else: print('試験ログなし')
+PY
+echo '作業56 完了'
+echo "試験保存先: $T"
+TEST56
+~~~
+
+実際にExitを押してすぐ終了したか、90秒の制限で停止したかも含め、Googleフォームに結果を送ってください。PVRが無効なためTVメニューが使えないのは正常です。元のKodi起動アイコンでは従来の視聴設定が使えます。試験で正常終了しても、PVRを本番から削除するわけではありません。絶対パスを参照するアドオンもあり得るため試験中は再生・設定変更を行わないでください。
+
+---
+
+## 作業55（記録）
+
+# HP COMMAND BOARD
+
 更新：2026-12-04 / 作業55 — 新規の独立Kodi環境で終了を比較
 
 作業54はソフトウェア描画でも通常終了に失敗。今回は通常の描画に戻し、既存のKodiデータ・PVR設定・ユーザー追加アドオンを読み込まない空のテスト環境で比較します。システムに同梱されたアドオンは残ります。既存の ~/.kodi は移動・削除しません。音量設定は変更しません。
