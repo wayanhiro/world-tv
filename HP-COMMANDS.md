@@ -1,5 +1,125 @@
 # HP COMMAND BOARD
 
+更新：2026-12-04 / 作業57 — 正常終了した空のKodiを基準にPVRのみ復元する試験
+
+作業56はPVR無効化を確認したが、グレー画面・タイムアウト124・Kodi残存。通常終了の操作まで正常にできなかったため、PVRが原因かどうかはまだ断定できない。作業55の独立環境を基準にして、通常のKodiデータは一切編集せず、PVRだけ追加した環境で比較する。今回の通常報告に希望226枠もまとめて出力する（別作業不要、局名・国・順位のみ）。
+
+以下をまとめて実行。起動したらテレビ一覧が出るか確認し、動画再生せず通常終了。必要ならPVR Simple Clientのみ有効化、他のアドオンはNo。グレー画面になったらデスクトップの端末へ戻る。180秒で自動的に終了を試みる。
+
+~~~bash
+bash <<'TEST57'
+set -eu
+umask 077
+R="$HOME"
+U="$(id -u)"
+L="$R/.local/state/worldtv"
+B="$R/.local/bin"
+if pgrep -u "$U" -x kodi.bin >/dev/null; then
+    timeout -k 3s 20s "$B/worldtv-kodi-recover" || true
+    if pgrep -u "$U" -x kodi.bin >/dev/null; then
+        pkill -TERM -u "$U" -x kodi.bin || true
+        sleep 3
+        pkill -KILL -u "$U" -x kodi.bin || true
+        sleep 2
+    fi
+fi
+if pgrep -u "$U" -x kodi.bin >/dev/null; then
+    echo 'Kodi残存、試験中止'
+    exit 1
+fi
+echo '=== 希望226枠（Work共有用・URLなし） ==='
+python3 - <<'PY'
+import csv
+from pathlib import Path
+p=Path.home()/"Desktop/World TV/15 Priority shortlist.csv"
+with p.open(encoding="utf-8-sig",newline="") as f: rows=list(csv.DictReader(f))
+if len(rows)!=226 or len({r["rank"] for r in rows})!=226: raise SystemExit("希望枠不一致")
+for r in rows:
+    print(" | ".join(" ".join(str(x).split()) for x in [r["rank"],r.get("representative_country",""),r["name"]]))
+print("=== 希望226枠ここまで ===")
+PY
+CLEAN="$(find "$L" -maxdepth 1 -type d -name 'clean55.*' | sort | tail -1)"
+test -n "$CLEAN" && test -d "$CLEAN/home/.kodi" || { echo '作業55環境がありません'; exit 1; }
+T="$(mktemp -d "$L/pvr57.XXXXXX")"
+H="$T/home"
+cp -a "$CLEAN/home" "$H"
+P="$R/.kodi/userdata/addon_data/pvr.iptvsimple"
+test -d "$P" || { echo '元のPVR設定がありません'; exit 1; }
+mkdir -p "$H/.kodi/userdata/addon_data"
+cp -a "$P" "$H/.kodi/userdata/addon_data/"
+if [ -n "$(find "$H" -type l -print -quit)" ]; then
+    echo 'コピーにシンボリックリンクがあるため中止'
+    exit 1
+fi
+python3 - "$H/.kodi/userdata/Database" <<'PY'
+import sqlite3,sys,re
+from pathlib import Path
+p=Path(sys.argv[1])
+dbs=[x for x in p.glob("Addons*.db") if re.fullmatch(r"Addons\d+\.db",x.name)]
+if not dbs: raise SystemExit("試験環境のアドオンDBなし")
+db=max(dbs,key=lambda x:int(x.stem[6:]))
+with sqlite3.connect(db) as c:
+    cols={x[1].lower() for x in c.execute("pragma table_info(installed)")}
+    if not {"addonid","enabled"}<=cols: raise SystemExit("DB形式不明")
+    n=c.execute("update installed set enabled=1 where addonID=?",("pvr.iptvsimple",)).rowcount
+    c.commit()
+    print("PVR有効化行数:",n)
+    if not n: print("起動後にPVR Simple Clientだけ有効化してください")
+PY
+A="${XAUTHORITY:-$R/.Xauthority}"
+restore=0
+if pgrep -u "$U" -x fcitx5 >/dev/null; then restore=1; fi
+restore_input() {
+    if [ "$restore" = 1 ] && ! pgrep -u "$U" -x fcitx5 >/dev/null; then
+        fcitx5 -d >/dev/null 2>&1 || true
+    fi
+}
+trap restore_input EXIT
+if [ "$restore" = 1 ]; then
+    fcitx5-remote -e >/dev/null 2>&1 || true
+    sleep 1
+    pkill -TERM -u "$U" -x fcitx5 2>/dev/null || true
+fi
+echo '=== 作業57 空の環境＋PVRで起動 ==='
+set +e
+timeout -k 8s 180s env -u LIBGL_ALWAYS_SOFTWARE HOME="$H" KODI_DATA="$H/.kodi" XDG_CONFIG_HOME="$H/.config" XDG_DATA_HOME="$H/.local/share" XDG_CACHE_HOME="$H/.cache" XAUTHORITY="$A" XMODIFIERS=@im=none kodi > "$T/console.txt" 2>&1
+C=$?
+set -e
+echo "終了コード: $C"
+if pgrep -u "$U" -x kodi.bin >/dev/null; then
+    echo 'Kodi残存：自動回復'
+    pkill -TERM -u "$U" -x kodi.bin || true
+    sleep 4
+    if pgrep -u "$U" -x kodi.bin >/dev/null; then
+        pkill -KILL -u "$U" -x kodi.bin || true
+        sleep 2
+    fi
+fi
+pgrep -u "$U" -x kodi.bin || echo 'Kodi停止済み'
+python3 - "$H/.kodi/temp/kodi.log" <<'PY'
+from pathlib import Path
+import sys
+p=Path(sys.argv[1])
+if p.exists():
+    lines=p.read_text(errors="replace").splitlines()
+    for i,line in enumerate(lines[-30:],max(1,len(lines)-29)):
+        hits=[k for k in ("XRANDR","PVR","IPTV","shutdown","destroy","stop","exit","error","fatal","windowing") if k.lower() in line.lower()]
+        if hits: print("log",i,",".join(hits))
+else: print("試験ログなし")
+PY
+echo '作業57 完了'
+echo "試験保存先: $T"
+TEST57
+~~~
+
+Googleフォームには実行結果を希望226枠の先頭から末尾までまとめて送信する（従来の報告一回で兼用）。Exitを押せたか、TV一覧が出たかも分かれば添える。元のKodi、PVR、11,462件、お気に入りを編集していない。PVR設定が参照する元のM3Uは読み取りのみ。試験中は再生、録画、設定変更は行わない。
+
+---
+
+## 作業56（記録）
+
+# HP COMMAND BOARD
+
 更新：2026-12-04 / 作業57 — 既存データを維持しGUI設定だけ初期状態に戻す試験
 
 Googleフォーム確認済み：作業55は終了コード0、XRANDRの次にexit、OSミュートなし。作業56はPVR無効のコピーでグレー画面、124、プロセス残存。作業56では通常終了操作を完了できていないため、PVR単独原因を完全には除外できません。今回は作業55の正常終了したGUI設定を既存環境のコピーに移し、PVRを有効なまま比較します。本番の ~/.kodi、M3U、お気に入りは変更しません。
