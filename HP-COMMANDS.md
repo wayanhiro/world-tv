@@ -1,5 +1,90 @@
 # HP COMMAND BOARD
 
+更新：2026-12-04 / 作業52 — 全画面起動アイコン追加・終了診断確認
+
+作業51はアイコン作成・キー操作成功、通常終了は失敗。Kodiがまだフリーズしている場合は、先に「Kodi 緊急終了」を実行してください。既存の起動方式・お気に入り・PVR・DB・ネットワークは維持します。
+
+次のブロックをまとめて一度実行。
+
+~~~bash
+bash <<'SETUP52'
+set -eu
+B="$HOME/.local/bin"
+D="$(xdg-user-dir DESKTOP 2>/dev/null || printf '%s/Desktop' "$HOME")"
+S="$B/worldtv-kodi-start"
+test -x "$S" || { echo '作業51の起動スクリプトがありません'; exit 1; }
+if pgrep -u "$(id -u)" -x kodi.bin >/dev/null; then
+    echo '先にKodiを終了してください'
+    exit 1
+fi
+H="$(timeout 8 kodi --help 2>&1 || true)"
+if printf '%s\n' "$H" | grep -q -- '--fullscreen'; then
+    F=--fullscreen
+elif printf '%s\n' "$H" | grep -Eq -- '(^|[[:space:],])-fs([[:space:],]|$)'; then
+    F=-fs
+else
+    echo 'Kodiの全画面起動オプションを確認できません。変更せず停止。'
+    exit 1
+fi
+T="$(mktemp "$B/.worldtv-fullscreen.XXXXXX")"
+trap 'rm -f "$T"' EXIT
+grep -Fxq 'env XMODIFIERS=@im=none kodi' "$S" || { echo '作業51と起動スクリプトが異なります'; exit 1; }
+sed "s/^env XMODIFIERS=@im=none kodi$/env XMODIFIERS=@im=none kodi $F/" "$S" > "$T"
+bash -n "$T"
+chmod 700 "$T"
+mv "$T" "$B/worldtv-kodi-fullscreen"
+cat > "$D/worldtv-kodi-fullscreen.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Kodi 全画面起動
+Exec="$B/worldtv-kodi-fullscreen"
+Icon=kodi
+Terminal=false
+StartupNotify=false
+EOF
+chmod +x "$D/worldtv-kodi-fullscreen.desktop"
+gio set "$D/worldtv-kodi-fullscreen.desktop" metadata::trusted true 2>/dev/null || true
+echo '作業52 全画面アイコン作成完了'
+echo
+echo '=== 最新終了診断（URLやログ原文は表示しません） ==='
+python3 - <<'PY'
+from pathlib import Path
+from collections import Counter
+p = Path.home()/'.local/state/worldtv/exit-diagnostics'
+ds = sorted(x for x in p.glob('*') if x.is_dir())
+if not ds:
+    print('診断なし：フリーズ時に緊急終了アイコンを使用してください')
+else:
+    d=ds[-1]
+    print('診断時刻:',d.name)
+    f=d/'outcome.txt'
+    print('終了結果:',f.read_text().strip() if f.exists() else '未記録')
+    for t in d.glob('threads-*.txt'):
+        counts=Counter()
+        for line in t.read_text(errors='replace').splitlines()[1:]:
+            a=line.split(maxsplit=4)
+            if len(a)>=4:
+                counts[(a[2],a[3])]+=1
+        print('スレッド状態:',dict(counts))
+    f=d/'kodi-tail.txt'
+    if f.exists():
+        lines=f.read_text(errors='replace').splitlines()
+        for word in ('PVR','IPTV','XRANDR','CApplication','shutdown','destroy','stop','error','fatal'):
+            indices=[i for i,line in enumerate(lines,1) if word.lower() in line.lower()]
+            if indices: print(word, '最終行番号:',indices[-1],'件数:',len(indices))
+        print('最終ログ行の時刻:',lines[-1].split()[0] if lines and lines[-1].split() else 'なし')
+PY
+SETUP52
+~~~
+
+末尾の診断集計だけ共有してください。全画面アイコンは通常のKodi起動アイコンと別に追加します。起動時のFcitx5対策は作業51と同じです。終了の根本原因はまだ確定していないため、今回は設定を変更せず診断を回収します。
+
+---
+
+## 作業51（実施済み・再実行不要）
+
+# HP COMMAND BOARD
+
 更新：2026-12-04 / 作業51 — Kodiの起動・キーボード復旧・終了フリーズ対策
 
 作業50の再実行中なら Ctrl+C で止め、プロンプトが戻ってから下のブロックを一度だけ実行してください。Kodiは可能なら終了してから実行。既存のお気に入り、PVR、M3U、DB、ネットワーク設定には触れません。
