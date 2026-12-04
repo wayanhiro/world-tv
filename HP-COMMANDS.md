@@ -1,5 +1,126 @@
 # HP COMMAND BOARD
 
+更新：2026-12-04 / 作業57 — 既存データを維持しGUI設定だけ初期状態に戻す試験
+
+Googleフォーム確認済み：作業55は終了コード0、XRANDRの次にexit、OSミュートなし。作業56はPVR無効のコピーでグレー画面、124、プロセス残存。作業56では通常終了操作を完了できていないため、PVR単独原因を完全には除外できません。今回は作業55の正常終了したGUI設定を既存環境のコピーに移し、PVRを有効なまま比較します。本番の ~/.kodi、M3U、お気に入りは変更しません。
+
+~~~bash
+bash <<'TEST57'
+set -eu
+umask 077
+R="$HOME"
+U="$(id -u)"
+L="$R/.local/state/worldtv"
+B="$R/.local/bin"
+# 作業56から残ったKodiだけ停止。X11全体やOSは停止しない。
+if pgrep -u "$U" -x kodi.bin >/dev/null; then
+    pkill -TERM -u "$U" -x kodi.bin || true
+    for i in 1 2 3 4 5; do
+        pgrep -u "$U" -x kodi.bin >/dev/null || break
+        sleep 1
+    done
+    if pgrep -u "$U" -x kodi.bin >/dev/null; then
+        pkill -KILL -u "$U" -x kodi.bin || true
+        sleep 2
+    fi
+fi
+if pgrep -u "$U" -x kodi.bin >/dev/null; then
+    echo 'Kodi残存のため中止'
+    exit 1
+fi
+S="$L/clean55.uH9wk0/home/.kodi/userdata/guisettings.xml"
+test -s "$S" || { echo '正常終了した作業55のGUI設定が見つかりません'; exit 1; }
+test -s "$R/.kodi/userdata/guisettings.xml"
+T="$(mktemp -d "$L/gui57.XXXXXX")"
+H="$T/home"
+mkdir -p "$H/.config" "$H/.local/share" "$H/.cache"
+need="$(du -sk "$R/.kodi" | cut -f1)"
+free="$(df -Pk "$T" | awk 'END {print $4}')"
+if [ "$free" -lt "$((need+1048576))" ]; then
+    echo '空き容量不足。元データ未変更。'
+    exit 1
+fi
+cp -a "$R/.kodi" "$H/.kodi"
+if [ -n "$(find "$H/.kodi" -type l -print -quit)" ]; then
+    echo 'シンボリックリンクが存在するため中止'
+    exit 1
+fi
+G="$H/.kodi/userdata/guisettings.xml"
+python3 - "$G" "$S" <<'PY'
+import sys,xml.etree.ElementTree as ET
+def values(p):
+    return {e.get("id"):e.text or "" for e in ET.parse(p).iter("setting") if e.get("id")}
+a,b=map(values,sys.argv[1:])
+print("=== 画面・入力設定の差分（設定IDのみ） ===")
+for k in sorted(a.keys()|b.keys()):
+    if k.startswith(("videoscreen.","input.","lookandfeel.","videoplayer.","audiooutput.")) and a.get(k)!=b.get(k):
+        print(k)
+PY
+cp "$G" "$T/original-guisettings.xml"
+cp "$S" "$G"
+A="${XAUTHORITY:-$R/.Xauthority}"
+restore=0
+if pgrep -u "$U" -x fcitx5 >/dev/null; then restore=1; fi
+restore_input() {
+    if [ "$restore" = 1 ] && ! pgrep -u "$U" -x fcitx5 >/dev/null; then
+        fcitx5 -d >/dev/null 2>&1 || true
+    fi
+}
+trap restore_input EXIT
+if [ "$restore" = 1 ]; then
+    fcitx5-remote -e >/dev/null 2>&1 || true
+    sleep 1
+    pkill -TERM -u "$U" -x fcitx5 2>/dev/null || true
+fi
+echo '=== 作業57 起動 ==='
+echo 'PVR IPTV Simple Clientの有効化を聞かれたら Yes、それ以外は No。'
+echo 'ホーム画面から通常終了を試してください。再生・設定変更は不要です。'
+set +e
+timeout -k 8s 180s env -u LIBGL_ALWAYS_SOFTWARE HOME="$H" KODI_DATA="$H/.kodi" XDG_CONFIG_HOME="$H/.config" XDG_DATA_HOME="$H/.local/share" XDG_CACHE_HOME="$H/.cache" XAUTHORITY="$A" XMODIFIERS=@im=none kodi > "$T/console.txt" 2>&1
+C=$?
+set -e
+echo "終了コード: $C"
+if pgrep -u "$U" -x kodi.bin >/dev/null; then
+    echo 'Kodi残存。試験を停止します。'
+    pkill -TERM -u "$U" -x kodi.bin || true
+    sleep 3
+    if pgrep -u "$U" -x kodi.bin >/dev/null; then
+        pkill -KILL -u "$U" -x kodi.bin || true
+        sleep 1
+    fi
+fi
+pgrep -u "$U" -x kodi.bin || echo 'Kodi停止済み'
+python3 - "$H/.kodi" <<'PY'
+import sys,sqlite3
+from pathlib import Path
+p=Path(sys.argv[1])
+dbs=sorted((p/"userdata/Database").glob("Addons*.db"))
+if dbs:
+    try:
+        with sqlite3.connect(dbs[-1].as_uri()+"?mode=ro",uri=True) as c:
+            print("PVR状態:",c.execute("select addonID,enabled from installed where addonID like 'pvr.%'").fetchall())
+    except sqlite3.Error: print("PVR状態取得不可")
+f=p/"temp/kodi.log"
+if f.exists():
+    lines=f.read_text(errors="replace").splitlines()
+    for i,line in enumerate(lines[-35:],max(1,len(lines)-34)):
+        hits=[k for k in ("XRANDR","PVR","IPTV","shutdown","destroy","stop","exit","error","fatal","windowing") if k.lower() in line.lower()]
+        if hits: print("log",i,",".join(hits))
+else: print("試験ログなし")
+PY
+echo '作業57 完了'
+echo "試験保存先: $T"
+TEST57
+~~~
+
+起動時にPVR IPTV Simple Clientだけは有効化してください。チャンネル読み込みが終わりホーム画面が操作可能になったら通常終了。タイムアウト、起動失敗、通常終了の区別をGoogleフォームに送ってください。設定変更はコピーのみです。作業57の成功後も、元環境への反映は別途バックアップと確認を行います。作業56のコピーに残る絶対パス参照の可能性もあるため試験中に再生・設定変更はしません。
+
+---
+
+## 作業56（実施済み）
+
+# HP COMMAND BOARD
+
 更新：2026-12-04 / 作業56 — 既存KodiのコピーでPVRを無効化して終了比較
 
 作業55では空のKodiが終了できたとの報告。元の環境に含まれる設定・アドオン・DBなどが関係している可能性が高まりました。ただし終了コード0での正常終了だったかも確認してください。
