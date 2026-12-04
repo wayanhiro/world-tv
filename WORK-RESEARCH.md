@@ -1,3 +1,30 @@
+# World TV 放送局探索のHP一括実行
+
+## HPで実行
+
+隔離済みのHPでこのページをFirefoxで開き、以下をまとめてターミナルに貼り付ける。導入済みの World TV 1.2.0 を使う。GitHubログイン、個別ファイル転送、Kodiの設定操作は不要。
+
+```bash
+( d=$(mktemp -d) && cd "$d" &&
+  base=https://raw.githubusercontent.com/wayanhiro/world-tv/394df5f9293894f2fc92fd1d9915176a92016498 &&
+  curl -qfsS --proto '=https' --max-time 30 -O "$base/hp-research.py" -O "$base/work-research-priority-226.csv" &&
+  printf '%s\n' 'fcf3485870218a5cb1c4e6d7f0c7e2739fd9a142c89cc788ffd7a985835c92ec  hp-research.py' 'd485cf4293ffed354d2ab1321d7fc75466afc62c4b1c36e5f3df4e6ce2a46206  work-research-priority-226.csv' | sha256sum -c - &&
+  python3 hp-research.py )
+```
+
+- [固定希望226枠](./work-research-priority-226.csv)を正式な順位として使う。公式経路を整理済みの51枠を台帳に記録し、未調査の枠も残す。現在の自動探索は国内外10局の公式プレーヤーが対象。日本のNHK WORLD-JAPAN、米国のCBS News 24/7、フィリピンのBilyonaryo News ChannelとMindanow Network TVのほか、スペイン地方局5局とTVRI Yogyakartaを照合する。
+- 公式ページから対象局の公開HLSが見つかった場合、既存SQLite、読み取れたKodiのローカル一覧、過去の試聴結果とURLを照合する。新規候補を1件ずつ既存の `probe` で確認する。1回の上限は24件で、今回の取得先では最大10件。公式ページの配信入口が変更された場合、候補がない場合、複数のフィードを区別できない場合は台帳に表示する。
+- 配信の地域、加入条件、ニュース専用編成を局名とは別に記録する。たとえば [豪州ABCの本放送](https://help.abc.net.au/hc/en-us/articles/360001925176-How-can-I-access-my-local-ABC-news-via-live-streams-on-ABC-iview) と [ABC News](https://help.abc.net.au/hc/en-us/articles/13845760226831-How-can-I-access-ABC-services-overseas) は別枠。米国CBSの本放送、NHK総合、英国向けBBC各局、フィリピンのPremier Sports各局には、それぞれの公式視聴条件を記録している。
+
+## 実行結果とKodi試聴
+
+- 結果の保存先はターミナルに表示される。`226-status.csv` に全226枠と追加候補、`HP-summary.csv` に今回実施した技術試験の結果が記録される。検証対象が0件の場合は `226-status.csv` のみ保存する。
+- 映像と音声の技術試験に成功した候補があれば、`Desktop/World TV/33 Direct test/Research …` に独立したM3Uと局別STRMが作成される。Kodiの「ビデオ → ファイル」で該当フォルダーを開き、局別STRMを選ぶ。技術試験の成功とKodiでの試聴結果は別に扱う。
+- 現行SQLiteは照合時に読み取り専用で開く。試験は新規SQLiteに記録する。中断時は作成済みの結果が残り、同じブロックを再実行すると過去の検証済みURLを除外する。Kodiの設定、PVR一覧、EPG、お気に入りは現行のまま使える。
+- 結果を共有するときはURLを含まない `HP-summary.csv` を使う。候補M3U、STRM、試験用SQLiteには直接再生先が入るためHP内に保管する。従来の226枠抽出手順は下に履歴として保存している。
+
+---
+
 # 重要更新：2026-12-04 固定226枠回収済み
 
 正式な希望局一覧： [work-research-priority-226.csv](./work-research-priority-226.csv)
