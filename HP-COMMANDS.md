@@ -1,5 +1,88 @@
 # HP COMMAND BOARD
 
+更新：2026-12-04 / 作業55 — 新規の独立Kodi環境で終了を比較
+
+作業54はソフトウェア描画でも通常終了に失敗。今回は通常の描画に戻し、既存のKodiデータ・PVR設定・ユーザー追加アドオンを読み込まない空のテスト環境で比較します。システムに同梱されたアドオンは残ります。既存の ~/.kodi は移動・削除しません。音量設定は変更しません。
+
+次のブロックをまとめてターミナルへ貼り付けてください。作業54で固まったKodiが残っていれば先に既存の復旧スクリプトで停止します。空のKodiが起動したら、何も設定せず、動画も再生せず、電源メニューの Exit（終了）を一度選んでください。終了しない場合は最大90秒で試験を打ち切り、端末に結果を表示します。
+
+~~~bash
+bash <<'TEST55'
+set -eu
+umask 077
+B="$HOME/.local/bin"
+U="$(id -u)"
+if pgrep -u "$U" -x kodi.bin >/dev/null; then
+    "$B/worldtv-kodi-recover"
+fi
+if pgrep -u "$U" -x kodi.bin >/dev/null; then
+    echo 'Kodiが残っています。試験中止。'
+    exit 1
+fi
+R="$HOME"
+L="$R/.local/state/worldtv"
+mkdir -p "$L"
+T="$(mktemp -d "$L/clean55.XXXXXX")"
+H="$T/home"
+mkdir -p "$H/.kodi" "$H/.config" "$H/.local/share" "$H/.cache"
+A="${XAUTHORITY:-$R/.Xauthority}"
+restore=0
+if pgrep -u "$U" -x fcitx5 >/dev/null; then restore=1; fi
+restore_input() {
+    if [ "$restore" = 1 ] && ! pgrep -u "$U" -x fcitx5 >/dev/null; then
+        fcitx5 -d >/dev/null 2>&1 || true
+    fi
+}
+trap restore_input EXIT
+if [ "$restore" = 1 ]; then
+    fcitx5-remote -e >/dev/null 2>&1 || true
+    sleep 1
+    pkill -TERM -u "$U" -x fcitx5 2>/dev/null || true
+fi
+echo '=== 作業55 空のKodi環境で起動 ==='
+echo 'ホーム画面から Exit を押してください。設定・再生は不要。'
+set +e
+timeout -k 8s 90s env -u LIBGL_ALWAYS_SOFTWARE HOME="$H" KODI_DATA="$H/.kodi" XDG_CONFIG_HOME="$H/.config" XDG_DATA_HOME="$H/.local/share" XDG_CACHE_HOME="$H/.cache" XAUTHORITY="$A" XMODIFIERS=@im=none kodi > "$T/console.txt" 2>&1
+C=$?
+set -e
+echo "終了コード: $C"
+if pgrep -u "$U" -x kodi.bin >/dev/null; then
+    echo 'Kodiプロセス残存：緊急終了を実行してください'
+else
+    echo 'Kodiプロセス停止済み'
+fi
+F="$H/.kodi/temp/kodi.log"
+if [ -f "$F" ]; then
+    echo '独立環境のログあり'
+    python3 - "$F" <<'PY'
+import sys
+from pathlib import Path
+lines=Path(sys.argv[1]).read_text(errors='replace').splitlines()
+for i,line in enumerate(lines[-25:],max(1,len(lines)-24)):
+    hits=[k for k in ('XRANDR','PVR','IPTV','shutdown','destroy','stop','exit','error','fatal','windowing') if k.lower() in line.lower()]
+    if hits:
+        print('log',i,','.join(hits))
+PY
+else
+    echo '独立環境のログなし：起動失敗またはデータパス未確認'
+fi
+if command -v pactl >/dev/null; then
+    echo '=== OS音声ミュート状態（読み取りのみ） ==='
+    pactl get-sink-mute @DEFAULT_SINK@ 2>/dev/null || true
+fi
+echo '作業55 完了'
+echo "試験ログ: $T"
+TEST55
+~~~
+
+Googleフォームに末尾の結果を送ってください。終了コード0かつKodi停止なら正常終了の可能性が高く、124/137ならタイムアウト。画面が起動しなかった場合は終了試験として無効です。実際にExitを押せたかも添えてください。空の環境のため既存お気に入り・チャンネルが表示されないのは正常です。元のKodiはそのまま残ります。試験環境は診断用に保存します。
+
+---
+
+## 作業54（実施済み・再実行不要）
+
+# HP COMMAND BOARD
+
 更新：2026-12-04 / 作業54 — Kodi終了フリーズ：グラフィック経路の切り分け
 
 作業53の回答を確認済み。Kodi 20.5 / X11 / Mesa 25.2.8。IPTV終了後のXRANDR付近で停止し、4スレッドが残りSIGKILLが必要でした。最後のログだけでは原因確定できないため、まずIntel/MesaのハードウェアOpenGL経路を一時的に外して比較します。設定やお気に入りを初期化しません。
