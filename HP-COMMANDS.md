@@ -1,5 +1,64 @@
 # HP COMMAND BOARD
 
+更新：2026-12-04 / 作業53 — 全画面フリーズからの復旧と原因切り分け
+
+全画面表示で固まったとの報告。キーボード対策済みの起動方式は維持します。Alt+Tab または Ctrl+Alt+D でFirefoxに戻り、以下のブロックをまとめてコピーしてターミナルで実行してください。デスクトップに戻れた場合は既存の緊急終了アイコンでも復旧できます。
+
+~~~bash
+bash <<'RECOVER53'
+set -u
+B="$HOME/.local/bin"
+if [ -x "$B/worldtv-kodi-recover" ]; then
+    "$B/worldtv-kodi-recover"
+else
+    echo '作業51の復旧スクリプトが見つかりません'
+    exit 1
+fi
+echo '=== Kodiプロセス ==='
+pgrep -u "$(id -u)" -x kodi.bin || echo 'Kodi停止済み'
+echo '=== 環境 ==='
+printf 'Session: %s\n' "${XDG_SESSION_TYPE:-unknown}"
+dpkg-query -W -f='${Package} ${Version}\n' kodi kodi-bin kodi-pvr-iptvsimple libgl1-mesa-dri 2>/dev/null || true
+echo '=== 最新診断（URL・ログ原文は表示しない） ==='
+python3 - <<'PY'
+from pathlib import Path
+from collections import Counter
+p=Path.home()/'.local/state/worldtv/exit-diagnostics'
+ds=sorted(x for x in p.glob('*') if (x/'outcome.txt').is_file())
+if not ds:
+    print('終了診断なし')
+else:
+    d=ds[-1]
+    print('診断:',d.name)
+    print('終了:',(d/'outcome.txt').read_text().strip())
+    for t in sorted(d.glob('threads-*.txt')):
+        c=Counter()
+        for line in t.read_text(errors='replace').splitlines()[1:]:
+            a=line.split(maxsplit=4)
+            if len(a)>=4:
+                c[(a[2],a[3])]+=1
+        for (state,wait),n in c.most_common(12):
+            print('thread:',state,wait,n)
+    f=d/'kodi-tail.txt'
+    if f.exists():
+        lines=f.read_text(errors='replace').splitlines()
+        terms=('XRANDR','PVR','IPTV','CApplication','Windowing','EGL','GLX','VAAPI','DRM','shutdown','destroy','stop','error','fatal')
+        for i,line in enumerate(lines[-35:],max(1,len(lines)-34)):
+            hits=[t for t in terms if t.lower() in line.lower()]
+            if hits: print('log',i,':',','.join(hits))
+print('作業53 完了')
+PY
+RECOVER53
+~~~
+
+出力の写真または集計を共有してください。Kodiが停止したことを確認するまでは再起動不要です。全画面化のフリーズと終了時のフリーズが同じ原因かは未確定です。設定、チャンネル、データベースには変更を加えません。
+
+---
+
+## 作業52（記録・再実行不要）
+
+# HP COMMAND BOARD
+
 更新：2026-12-04 / 作業52 — 全画面起動アイコン追加・終了診断確認
 
 作業51はアイコン作成・キー操作成功、通常終了は失敗。Kodiがまだフリーズしている場合は、先に「Kodi 緊急終了」を実行してください。既存の起動方式・お気に入り・PVR・DB・ネットワークは維持します。
