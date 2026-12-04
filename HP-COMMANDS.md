@@ -1,5 +1,66 @@
 # HP COMMAND BOARD
 
+更新：2026-12-04 / 作業54 — Kodi終了フリーズ：グラフィック経路の切り分け
+
+作業53の回答を確認済み。Kodi 20.5 / X11 / Mesa 25.2.8。IPTV終了後のXRANDR付近で停止し、4スレッドが残りSIGKILLが必要でした。最後のログだけでは原因確定できないため、まずIntel/MesaのハードウェアOpenGL経路を一時的に外して比較します。設定やお気に入りを初期化しません。
+
+Kodiを終了した状態で以下をまとめて実行。起動したKodiで動画を再生せず、まずホーム画面から通常終了を一度試してください。終了しなければ既存の緊急終了アイコンを使用します。
+
+~~~bash
+bash <<'SETUP54'
+set -eu
+B="$HOME/.local/bin"
+S="$B/worldtv-kodi-start"
+test -x "$S" || { echo '作業51の起動スクリプトがありません'; exit 1; }
+if pgrep -u "$(id -u)" -x kodi.bin >/dev/null; then
+    echo '先にKodi緊急終了を実行してください'
+    exit 1
+fi
+D="$(xdg-user-dir DESKTOP 2>/dev/null || printf '%s/Desktop' "$HOME")"
+L="$HOME/.local/state/worldtv/test54"
+mkdir -p "$L"
+chmod 700 "$L"
+echo '=== 描画環境 ==='
+if command -v glxinfo >/dev/null; then
+    timeout 8 glxinfo -B 2>/dev/null | grep -E 'OpenGL vendor|OpenGL renderer|OpenGL version' || true
+    echo 'ソフトウェア描画:'
+    timeout 8 env LIBGL_ALWAYS_SOFTWARE=1 glxinfo -B 2>/dev/null | grep -E 'OpenGL vendor|OpenGL renderer|OpenGL version' || true
+fi
+cat > "$B/worldtv-kodi-test54" <<'SCRIPT'
+#!/bin/bash
+export LIBGL_ALWAYS_SOFTWARE=1
+exec "$HOME/.local/bin/worldtv-kodi-start"
+SCRIPT
+chmod 700 "$B/worldtv-kodi-test54"
+bash -n "$B/worldtv-kodi-test54"
+cat > "$D/worldtv-kodi-test54.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Kodi 終了テスト54
+Exec="$B/worldtv-kodi-test54"
+Icon=kodi
+Terminal=false
+StartupNotify=false
+EOF
+chmod +x "$D/worldtv-kodi-test54.desktop"
+gio set "$D/worldtv-kodi-test54.desktop" metadata::trusted true 2>/dev/null || true
+echo '=== 作業54 テスト起動 ==='
+echo 'ホーム画面から通常終了してください。フリーズ時は緊急終了。'
+"$B/worldtv-kodi-test54" > "$L/console.txt" 2>&1 &
+echo '作業54 起動要求完了'
+SETUP54
+~~~
+
+結果は「ホーム画面から正常終了できた／できない」「全画面かウィンドウか」の2点。ソフトウェア描画は切り分け専用で、通常視聴用にはまだ採用しません。既存の通常起動・全画面起動アイコンを変更していません。
+
+この試験で改善しなければ次はアドオンを含まない隔離テストプロファイルで比較し、必要に応じてスレッドのスタック情報を調べます。XRANDRやMesaが原因と断定していません。
+
+---
+
+## 作業53（実施済み）
+
+# HP COMMAND BOARD
+
 更新：2026-12-04 / 作業53 — 全画面フリーズからの復旧と原因切り分け
 
 全画面表示で固まったとの報告。キーボード対策済みの起動方式は維持します。Alt+Tab または Ctrl+Alt+D でFirefoxに戻り、以下のブロックをまとめてコピーしてターミナルで実行してください。デスクトップに戻れた場合は既存の緊急終了アイコンでも復旧できます。
