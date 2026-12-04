@@ -1,5 +1,139 @@
 # HP COMMAND BOARD
 
+更新：2026-12-04 / 作業51 — Kodiの起動・キーボード復旧・終了フリーズ対策
+
+作業50の再実行中なら Ctrl+C で止め、プロンプトが戻ってから下のブロックを一度だけ実行してください。Kodiは可能なら終了してから実行。既存のお気に入り、PVR、M3U、DB、ネットワーク設定には触れません。
+
+## 作業51：デスクトップに3つのアイコンを作る
+
+下のブロックを全部コピーしてHPのターミナルに貼り付けます。sudo不要です。
+
+~~~bash
+bash <<'SETUP51'
+set -eu
+B="$HOME/.local/bin"
+D="$(xdg-user-dir DESKTOP 2>/dev/null || printf '%s/Desktop' "$HOME")"
+mkdir -p "$B" "$D"
+command -v kodi >/dev/null || { echo "Kodiの通常版が見つかりません。変更せず停止。"; exit 1; }
+
+cat > "$B/worldtv-kodi-start" <<'SCRIPT'
+#!/bin/bash
+# 実行中なら二重起動しない
+if pgrep -u "$(id -u)" -x kodi.bin >/dev/null; then
+    exit 0
+fi
+restore=0
+if pgrep -u "$(id -u)" -x fcitx5 >/dev/null; then
+    restore=1
+fi
+restore_input() {
+    if [ "$restore" = 1 ] && ! pgrep -u "$(id -u)" -x fcitx5 >/dev/null; then
+        fcitx5 -d >/dev/null 2>&1 || true
+    fi
+}
+trap restore_input EXIT
+if [ "$restore" = 1 ]; then
+    fcitx5-remote -e >/dev/null 2>&1 || true
+    sleep 1
+    pkill -TERM -u "$(id -u)" -x fcitx5 2>/dev/null || true
+fi
+env XMODIFIERS=@im=none kodi
+SCRIPT
+
+cat > "$B/worldtv-kodi-keyboard" <<'SCRIPT'
+#!/bin/bash
+fcitx5-remote -e >/dev/null 2>&1 || true
+sleep 1
+pkill -TERM -u "$(id -u)" -x fcitx5 2>/dev/null || true
+command -v notify-send >/dev/null && notify-send 'World TV' '日本語入力を一時停止しました。Kodiに戻ってキーを確認。必要ならKodiを再起動。' || true
+SCRIPT
+
+cat > "$B/worldtv-kodi-recover" <<'SCRIPT'
+#!/bin/bash
+# 通常終了に失敗した時だけ使用。終了前に診断を保存する。
+umask 077
+L="$HOME/.local/state/worldtv/exit-diagnostics/$(date +%Y%m%d-%H%M%S)"
+mkdir -p "$L"
+U="$(id -u)"
+mapfile -t P < <(pgrep -u "$U" -x kodi.bin || true)
+if [ "${#P[@]}" -eq 0 ]; then
+    if ! pgrep -u "$U" -x fcitx5 >/dev/null; then fcitx5 -d >/dev/null 2>&1 || true; fi
+    exit 0
+fi
+for p in "${P[@]}"; do
+    ps -L -p "$p" -o pid,tid,stat,wchan:32,comm > "$L/threads-$p.txt" 2>&1
+done
+tail -n 250 "$HOME/.kodi/temp/kodi.log" > "$L/kodi-tail.txt" 2>/dev/null || true
+xrandr --current > "$L/xrandr.txt" 2>&1 || true
+if command -v kodi-send >/dev/null; then
+    timeout 3 kodi-send --action=Quit > "$L/quit.txt" 2>&1 || true
+fi
+for i in {1..5}; do
+    pgrep -u "$U" -x kodi.bin >/dev/null || break
+    sleep 1
+done
+if pgrep -u "$U" -x kodi.bin >/dev/null; then
+    pkill -TERM -u "$U" -x kodi.bin || true
+    for i in {1..8}; do
+        pgrep -u "$U" -x kodi.bin >/dev/null || break
+        sleep 1
+    done
+fi
+if pgrep -u "$U" -x kodi.bin >/dev/null; then
+    pkill -KILL -u "$U" -x kodi.bin || true
+    echo "SIGKILL required" > "$L/outcome.txt"
+else
+    echo "Exited before SIGKILL" > "$L/outcome.txt"
+fi
+if ! pgrep -u "$U" -x fcitx5 >/dev/null; then fcitx5 -d >/dev/null 2>&1 || true; fi
+command -v notify-send >/dev/null && notify-send 'World TV' '終了対策を実行しました。診断はHP内に保存。' || true
+SCRIPT
+
+for f in "$B/worldtv-kodi-start" "$B/worldtv-kodi-keyboard" "$B/worldtv-kodi-recover"; do
+    bash -n "$f"
+    chmod 700 "$f"
+done
+
+make_icon() {
+    local file="$D/$1.desktop"
+    cat > "$file" <<EOF
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=$2
+Exec="$B/$3"
+Icon=$4
+Terminal=false
+StartupNotify=false
+EOF
+    chmod +x "$file"
+    if command -v gio >/dev/null; then gio set "$file" metadata::trusted true 2>/dev/null || true; fi
+}
+make_icon worldtv-kodi-start 'Kodi 起動' worldtv-kodi-start kodi
+make_icon worldtv-kodi-keyboard 'Kodi キーボード復旧' worldtv-kodi-keyboard input-keyboard
+make_icon worldtv-kodi-recover 'Kodi 緊急終了' worldtv-kodi-recover system-shutdown
+echo '作業51 アイコン作成完了'
+echo "保存先: $D"
+SETUP51
+~~~
+
+## 確認
+
+1. デスクトップの「Kodi 起動」をダブルクリック（初回に信頼・実行の確認が出た場合は実行を選択）。方向キー、Enter、Escを確認。
+2. Kodiの通常メニューから終了を一度試す。正常終了すれば日本語入力も復帰する。
+3. 終了が止まった場合だけ Alt+Tab または Ctrl+Alt+D でデスクトップへ移り「Kodi 緊急終了」を押す。通常の終了要求、TERM、最後にKILLの順。強制終了時には未保存設定が失われる可能性あり。
+4. Kodi使用中にキーだけ効かなくなった場合は「Kodi キーボード復旧」。復旧しなければ緊急終了後に「Kodi 起動」から起動する。
+
+終了不良はまだ根本原因未確定。既に行ったウィンドウモード試験を繰り返さず、フリーズ時のスレッド待機状態・ログをHP内に残す。ログ原本・URLは公開しない。今回のアイコンは通常終了が失敗した場合の回復手段であり、根本修正済みとは扱わない。
+
+結果は「アイコン作成できたか／キーが効いたか／普通に終了できたか」の3点だけ教えてください。
+
+---
+
+## 前回の作業50（記録。再実行不要）
+
+# HP COMMAND BOARD
+
 更新：2026-12-04 / 作業50 — 本来の目的：外部配信の差分探索と補完
 
 今回は既存局の確認ではありません。元の世界TVデータベースを基準にし、Kodiの実際のローカルM3U・キャッシュも見つかれば読み取り専用で照合します。実際のM3Uが見つからない場合は元DBとの比較に限定されることを明記します。
