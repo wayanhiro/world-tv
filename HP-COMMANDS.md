@@ -1,5 +1,23 @@
 # HP COMMAND BOARD
 
+更新：2026-12-04 / 作業60 — 実再生・終了試験、修復版アイコン
+
+作業59は利用者から通常終了の報告あり。Googleフォーム未着のため、保存済みの試験環境から登録局・お気に入りの件数・PVRを確認してから進めます。復元不足の場合は起動せず報告。元Kodiには変更なし。
+
+```bash
+curl --proto '=https' -fSs --connect-timeout 8 --max-time 30 --max-filesize 1000000 'https://raw.githubusercontent.com/wayanhiro/world-tv/8ac726ac3c747fca21fe8e8e96f79b2f9bbe1738/hp-kodi-60.sh' -o /tmp/hp-kodi-60.sh && bash -n /tmp/hp-kodi-60.sh && bash /tmp/hp-kodi-60.sh
+```
+
+起動したら Ctrl+F8 または Videos > Files > 33 Direct test > 00 WATCH NOW から既知の1局を選んで映像と音声を確認。Xで停止し、ホームのExitで終了。5分の試験制限。正常終了（終了コード0）かつプロセスが残っていない場合にのみ、別プロファイルを利用する「Kodi 修復版」「Kodi 修復版 全画面」の起動アイコンを作る。こちらの起動アイコンには時間制限なし。既存Kodi・既存アイコンは消さない。実再生の成功は目視確認が必要。全画面の動作も次に確認する。
+
+Googleフォームに結果を送り、映像・音声・通常終了の可否も添えてください。
+
+---
+
+## 作業59（記録）
+
+# HP COMMAND BOARD
+
 更新：2026-12-04 / 作業59
 
 作業57の正常終了（終了コード0）を確認済み。作業58の報告には入力コードだけが残り、実行結果がありません。長いコピペを避けるため、短いダウンロード＋実行へ変更。希望226枠は回収済みなので再出力しません。
