@@ -1,3 +1,64 @@
+# 作業69 — 元のロゴを確実に復元
+
+作業68は安全チェックで停止、変更なし。作業67の再実行でローカル画像に変更済みのXMLもバックアップされたため、最新バックアップだけを選ぶのは不適切だった。今回は外部画像のある過去バックアップを全件調べ、現在の局名・再生アクションと一致する項目だけ画像を復元する。登録局・順序・再生先は変更しない。画面設定は読み取りのみ。
+
+Kodiを終了して以下を一度実行。
+
+
+```bash
+(
+set -eu
+umask 077
+L="$HOME/.local/state/worldtv"
+H="$(cat "$L/play61-profile.txt")"
+case "$H" in "$L"/play61.*/home) ;; *) echo '想定外のプロファイル'; exit 1;; esac
+if pgrep -u "$(id -u)" -x kodi.bin >/dev/null; then echo 'Kodiを先に終了'; exit 1; fi
+python3 - "$L" "$H/.kodi/userdata" <<'PY'
+from pathlib import Path
+import sys,os,shutil,tempfile,xml.etree.ElementTree as ET
+l,u=map(Path,sys.argv[1:])
+p=u/"favourites.xml"
+r=ET.parse(p)
+a=r.getroot().findall("favourite")
+key=lambda x:(x.get("name"),x.text)
+before=[key(x) for x in a]
+sources=sorted(l.glob("fav67.*/favourites.before.xml"),key=lambda f:f.stat().st_mtime)
+art={}
+for f in sources:
+    items=ET.parse(f).getroot().findall("favourite")
+    for x in items:
+        t=x.get("thumb","")
+        if "http" in t.lower(): art.setdefault(key(x),set()).add(t)
+    print("候補バックアップ:",f.parent.name,"外部画像:",sum("http" in x.get("thumb","").lower() for x in items))
+changed=0
+for x in a:
+    choices=art.get(key(x),set())
+    if len(choices)==1 and x.get("thumb","").endswith("/worldtv-local-art/tv.png"):
+        x.set("thumb",next(iter(choices))); changed+=1
+if changed:
+    d=Path(tempfile.mkdtemp(prefix="restore69.",dir=l))
+    shutil.copy2(p,d/"favourites.before.xml")
+    tmp=p.with_name("favourites.restore69.tmp")
+    r.write(tmp,encoding="utf-8",xml_declaration=True)
+    assert before==[key(x) for x in ET.parse(tmp).getroot().findall("favourite")]
+    os.chmod(tmp,p.stat().st_mode&0o777); os.replace(tmp,p)
+    print("復元前バックアップ:",d)
+print("お気に入り件数:",len(a),"今回復元:",changed,"外部画像:",sum("http" in x.get("thumb","").lower() for x in a))
+print("仮画像残り:",sum(x.get("thumb","").endswith("/worldtv-local-art/tv.png") for x in a))
+g=u/"guisettings.xml"
+if g.is_file():
+    for x in ET.parse(g).getroot().iter("setting"):
+        if x.get("id")=="videoscreen.screenmode":
+            print("Kodi保存画面モード:","WINDOW" if x.text=="WINDOW" else "fullscreen/other")
+PY
+echo '作業69 完了'
+)
+```
+
+Googleフォームに結果を送る。通常の修復版アイコンと全画面アイコンは同一プロファイルを使用するため、Kodiが前回の画面モードを保存している可能性がある。通常アイコンでも全画面になる場合はKodiの設定→システム→ディスプレイで表示モードをウィンドウに変更するか、XfceのAlt+F11で戻るか確認する。今回のコードでは画面モードは変更しない。フリーズ原因の調査とロゴ復元は分ける。
+
+---
+
 # 作業68 — お気に入りロゴを元に戻す
 
 作業67で外部画像をローカル画像に変更してもフリーズ再発。外部画像参照の置換だけでは改善しなかったので元に戻す。原因は未確定。Kodiの再構築、PVR再設定、既存局の再検証はしない。
