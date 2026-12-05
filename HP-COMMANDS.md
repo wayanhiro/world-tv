@@ -1,3 +1,47 @@
+# 作業66 — テレビの端切れ・お気に入り画面のフリーズ
+
+テレビ接続・HDMI音声出力成功との報告。デスクトップから端が切れるのでKodiのキャリブレーションではなくテレビのオーバースキャンを先に確認する。テレビの画面サイズをドットバイドット／フルピクセル／ジャストスキャン等へ。HDMI入力をPCモードにできる機種ではそれも候補。解像度をむやみに下げない。
+
+お気に入り操作で固まりやすいとの新情報。作業64の画面合成・VAAPI変更はまだ必要と決めない。お気に入り画面の左側メニューで一覧表示に切り替えられるなら試す。固まる場合は無理に開き直さずテレビメニューから視聴。お気に入り21件と既存プロファイルは消さない。
+
+テレビ側で端切れを解消できない場合、またはお気に入りフリーズの原因確認が必要な場合は、以下を1回だけ実行。Kodi停止前でも実行可能な読み取り専用診断。URL・ログ原文・EDIDは出力しない。
+
+
+```bash
+(
+echo '=== 映像出力 ==='
+timeout 5 xrandr --prop | grep -E ' connected| disconnected|^[[:space:]]+[0-9]+x[0-9]+|underscan|hborder|vborder|scaling mode' | head -n 65
+echo '=== Kodiプロファイルとお気に入り ==='
+python3 - <<'PY'
+from pathlib import Path
+import xml.etree.ElementTree as ET
+from collections import Counter
+h=Path.home()
+p=Path((h/".local/state/worldtv/play61-profile.txt").read_text().strip())/".kodi"
+f=p/"userdata/favourites.xml"
+if f.is_file():
+    a=ET.parse(f).getroot().findall("favourite")
+    print("お気に入り件数",len(a))
+    print("操作種別",dict(Counter((x.text or "").split("(")[0][:40] for x in a if "(" in (x.text or ""))))
+    print("thumbあり",sum(bool(x.get("thumb")) for x in a))
+    print("外部画像参照",sum("http" in x.get("thumb","").lower() for x in a))
+    print("PVR参照",sum("pvr://" in (x.text or "").lower() for x in a))
+for f in [p/"temp/kodi.log",p/"temp/kodi.old.log"]:
+    if not f.is_file(): continue
+    a=f.read_text(errors="replace").splitlines()[-200:]
+    keys=("favourite","texture","image","thumbnail","curl","PVR","VAAPI","GLX","XRANDR","error")
+    print(f.name,{k:sum(k.lower() in x.lower() for x in a) for k in keys})
+    for x in a[-12:]:
+        print("last",x.split()[0] if x.split() else "",",".join(k for k in keys if k.lower() in x.lower()))
+PY
+echo '=== 作業66 終了（設定変更なし） ==='
+)
+```
+
+Googleフォームに結果を送る。テレビで端切れが解消済みなら映像出力の変更は不要。お気に入りの画像やPVR参照を確認してから必要最小限の変更を決める。作業65は再実行不要。自動起動は引き続き保留。
+
+---
+
 # 作業65 — テレビ接続前の電源設定
 
 作業64はKodiが安定している限り実行不要。作業09の実測でAC電源時の自動スリープを無効化（Xfce 4.18.3、30→14）していた。今回はテレビ専用運用のため30分に戻す。Kodi本体とネットワークには触れない。
