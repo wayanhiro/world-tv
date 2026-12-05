@@ -1,3 +1,45 @@
+# 作業68 — お気に入りロゴを元に戻す
+
+作業67で外部画像をローカル画像に変更してもフリーズ再発。外部画像参照の置換だけでは改善しなかったので元に戻す。原因は未確定。Kodiの再構築、PVR再設定、既存局の再検証はしない。
+
+Kodiを終了してから以下を1回実行。緊急終了が必要なら既存のアイコンを使用。修復版プロファイル以外は変更しない。作業67のバックアップと現在の局名・再生先・順序が一致する場合だけ元のXMLを復元する。異なる場合はお気に入りの追加・変更を失わないよう停止する。
+
+
+```bash
+(
+set -eu
+umask 077
+L="$HOME/.local/state/worldtv"
+H="$(cat "$L/play61-profile.txt")"
+case "$H" in "$L"/play61.*/home) ;; *) echo '想定外のプロファイル'; exit 1;; esac
+if pgrep -u "$(id -u)" -x kodi.bin >/dev/null; then echo 'Kodiを先に終了してください'; exit 1; fi
+python3 - "$L" "$H/.kodi/userdata/favourites.xml" <<'PY'
+from pathlib import Path
+import sys, xml.etree.ElementTree as ET, shutil, tempfile, os
+l,p=map(Path,sys.argv[1:])
+files=sorted(l.glob("fav67.*/favourites.before.xml"), key=lambda f:f.stat().st_mtime, reverse=True)
+if not files: raise SystemExit("作業67のバックアップなし")
+src=files[0]
+def read(f):
+    a=ET.parse(f).getroot().findall("favourite")
+    return [(x.get("name"),x.text) for x in a],sum("http" in x.get("thumb","").lower() for x in a)
+old,n=read(src); now,m=read(p)
+if old!=now or not old or not n: raise SystemExit("登録内容が異なるか元画像がありません。変更せず停止")
+d=Path(tempfile.mkdtemp(prefix="restore68.",dir=l))
+shutil.copy2(p,d/"favourites.before.xml")
+tmp=p.with_name("favourites.restore68.tmp")
+shutil.copy2(src,tmp); os.replace(tmp,p)
+print("お気に入り維持:",len(old),"元の外部画像参照復元:",n)
+print("復元前バックアップ:",d)
+PY
+echo '作業68 完了'
+)
+```
+
+結果をGoogleフォームへ。今回は復元のみ。作業64を含め追加の描画設定変更は自動実行しない。安定視聴を優先し、お気に入りで固まる場合は当面テレビ一覧またはビデオの既知の試聴局を使う。原因調査は別途、実際にフリーズした瞬間のスレッド・描画・PVR動作を確認してから進める。
+
+---
+
 # 作業67 — お気に入り画面の外部画像参照を切り分け
 
 作業66実測：21件すべてPlayMedia/PVR参照、外部thumb参照21件。ログにimage/curl/error多数。原因は未確定だが、まずお気に入りのthumbだけローカル画像へ変更する。局名・再生先・件数・順序は維持、PVR・EPG・ネットワーク変更なし。局ロゴは一時的に共通TVアイコンになる。元XMLはバックアップする。
