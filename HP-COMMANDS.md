@@ -1,3 +1,42 @@
+# 作業72 — 日本・日本語の登録局を全件抽出
+
+作業71と同じ修復版TVデータベースを読み取り専用で検索。Kodiを終了する必要なし。ネット・設定・お気に入り・DB・M3Uは変更しない。日本の放送局、海外の日本語番組、グループ名にJapan/日本を含む局を抽出する。URLは出力しない。
+
+
+```bash
+python3 - <<'PY'
+from pathlib import Path
+import sqlite3,re
+l=Path.home()/".local/state/worldtv"
+h=Path((l/"play61-profile.txt").read_text().strip())
+dbs=sorted((h/".kodi/userdata/Database").glob("TV*.db"),key=lambda p:int(re.search(r"(\d+)$",p.stem).group(1)) if re.search(r"(\d+)$",p.stem) else -1,reverse=True)
+if not dbs: raise SystemExit("TVデータベースなし")
+c=sqlite3.connect(dbs[0].as_uri()+"?mode=ro",uri=True,timeout=2)
+c.execute("PRAGMA query_only=ON")
+def cols(t): return {r[1] for r in c.execute("PRAGMA table_info("+t+")")}
+cc=cols("channels")
+if "sChannelName" not in cc: raise SystemExit("局名列なし")
+where=" WHERE bIsRadio=0" if "bIsRadio" in cc else ""
+rows=c.execute("SELECT sChannelName FROM channels"+where).fetchall()
+pat=r"japan|jpn|japanese|nippon|nihon|nhk|nittere|nittele|fuji.?tv|tokyo|tv.?asahi|tvasahi|(^|\W)(tbs|jnn|ann|nnn|jctv|jtv|bs11|bs12|bs4k|j:com|wowow|abema|qvc)(\W|$)|japanet|shop.?channel|weather.?news|fuji.?next|fuji.?one|fuji.?two|放送|日本|日テレ|テレビ|テレ東|フジ|朝日|総合|日経|アニメ|ジャパ"
+print("TV登録:",len(rows))
+print("=== 局名検索 ===")
+for n in sorted({str(x[0]) for x in rows if x[0] and re.search(pat,str(x[0]),re.I)},key=str.casefold): print(n)
+g=cols("channelgroups");m=cols("map_channelgroups_channels")
+if {"idGroup","sName"}<=g and {"idGroup","idChannel"}<=m and "idChannel" in cc:
+    print("\n=== 日本グループ ===")
+    for gid,name in c.execute("SELECT idGroup,sName FROM channelgroups"):
+        if re.search(r"japan|jpn|japanese|日本|(^|\W)jp(\W|$)",str(name),re.I):
+            print("グループ:",name)
+            for (n,) in c.execute("SELECT DISTINCT ch.sChannelName FROM channels ch JOIN map_channelgroups_channels m ON ch.idChannel=m.idChannel WHERE m.idGroup=? ORDER BY ch.sChannelName",(gid,)): print(n)
+print("=== 作業72 完了 ===")
+PY
+```
+
+結果をGoogleフォームへ。局名やグループによる候補抽出であり、放送言語や実際の再生成功は別に判定する。
+
+---
+
 # 作業71 — F1放送局・全登録局の名前を直接検索
 
 Kodiの検索で候補が見つからないため、修復版のTVデータベースを読み取り専用で検索する。Kodiを終了する必要なし。ネット接続・Kodi設定・お気に入り・M3U・DBを変更しない。外部URLは出力しない。F1放送権や現在の再生可否はこの検索では判定しない。
