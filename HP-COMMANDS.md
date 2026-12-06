@@ -1,3 +1,47 @@
+# 作業70 — 起動直後のフリーズを生きた状態で診断
+
+2026-12-06：Linux再起動直後のKodiで選局不良・フリーズ再発。作業61では再生と正常終了成功、63では起動ロック修正済み。今回は起動時のPVR/EPG読み込み、描画、ディスク負荷を区別する。チャンネルや設定の変更、Kodi終了、再起動はしない。作業64・69を繰り返さない。
+
+Kodiが固まっている状態のままAlt+TabでFirefox/ターミナルへ戻り、次のコードを実行。Kodiを先に緊急終了しない。デスクトップに戻れない場合は無理をしない。
+
+
+```bash
+(
+L="$HOME/.local/state/worldtv"
+H="$(cat "$L/play61-profile.txt")"
+echo '=== 作業70 起動時の状態 ==='
+date -Is
+uptime
+free -m
+vmstat 1 4
+for p in $(pgrep -u "$(id -u)" -x kodi.bin); do
+  ps -p "$p" -o pid,stat,etime,pcpu,pmem,rss
+  ps -L -p "$p" -o tid,stat,wchan:30,comm | head -n 65
+done
+python3 - "$H/.kodi/temp/kodi.log" "$HOME/.kodi/temp/kodi.log" <<'PY'
+import re,sys
+from pathlib import Path
+from collections import Counter
+terms=("PVR","EPG","IPTV","channel","database","texture","image","curl","timeout","VAAPI","GLX","XRANDR","CVideoPlayer","error","fatal")
+for p in map(Path,sys.argv[1:]):
+    if not p.is_file(): continue
+    a=p.read_text(errors="replace").splitlines()
+    print("profile:", "repair" if "play61." in str(p) else "original", "lines:",len(a))
+    print("last 300:",dict(Counter(k for s in a[-300:] for k in terms if k.lower() in s.lower())))
+    for s in a[-35:]:
+        stamp=re.match(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)?",s)
+        print(stamp.group() if stamp else "-",",".join(k for k in terms if k.lower() in s.lower()))
+PY
+echo '=== カーネルのGPU/ディスクエラー（件数のみ） ==='
+journalctl -k -b --no-pager -q 2>/dev/null | grep -Eic 'GPU HANG|i915.*(hang|reset|wedged)|I/O error|Out of memory' || true
+echo '=== 作業70 完了（設定変更なし） ==='
+)
+```
+
+Googleフォームに結果を送る。固まった瞬間が「起動直後のホーム」「テレビ一覧を開いた直後」「選局時」「再生中」のどれだったかも添える。診断後は必要なら緊急終了。通常起動で視聴する場合はチャンネル/番組表の読み込みが落ち着くまでメニューを操作せず、回復するかを見る。診断時点でKodiプロセスがない場合はフリーズ中の状態は取得できていないため、その旨を区別する。ログ原文、URL、認証情報は出力しない。
+
+---
+
 # 作業69 — 元のロゴを確実に復元
 
 作業68は安全チェックで停止、変更なし。作業67の再実行でローカル画像に変更済みのXMLもバックアップされたため、最新バックアップだけを選ぶのは不適切だった。今回は外部画像のある過去バックアップを全件調べ、現在の局名・再生アクションと一致する項目だけ画像を復元する。登録局・順序・再生先は変更しない。画面設定は読み取りのみ。
