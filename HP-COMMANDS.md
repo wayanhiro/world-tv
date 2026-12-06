@@ -1,3 +1,40 @@
+# 作業71 — F1放送局・全登録局の名前を直接検索
+
+Kodiの検索で候補が見つからないため、修復版のTVデータベースを読み取り専用で検索する。Kodiを終了する必要なし。ネット接続・Kodi設定・お気に入り・M3U・DBを変更しない。外部URLは出力しない。F1放送権や現在の再生可否はこの検索では判定しない。
+
+
+```bash
+python3 - <<'PY'
+from pathlib import Path
+import sqlite3,re
+l=Path.home()/".local/state/worldtv"
+h=Path((l/"play61-profile.txt").read_text().strip())
+dbs=sorted((h/".kodi/userdata/Database").glob("TV*.db"),key=lambda p:int(re.search(r"(\d+)$",p.stem).group(1)) if re.search(r"(\d+)$",p.stem) else -1,reverse=True)
+if not dbs: raise SystemExit("TVデータベースなし")
+c=sqlite3.connect(dbs[0].as_uri()+"?mode=ro",uri=True,timeout=2)
+c.execute("PRAGMA query_only=ON")
+cols={r[1] for r in c.execute("PRAGMA table_info(channels)")}
+if "sChannelName" not in cols: raise SystemExit("チャンネル名の列が見つかりません")
+where=" WHERE bIsRadio=0" if "bIsRadio" in cols else ""
+rows=c.execute("SELECT sChannelName"+(", bIsHidden" if "bIsHidden" in cols else ", 0")+" FROM channels"+where).fetchall()
+print("DB:",dbs[0].name,"TV登録:",len(rows))
+groups=[
+("英語系",r"sky.{0,12}sport|fox.{0,12}sport|fox.{0,4}506|super.?sport|be.?in|tsn|espn|f1 channel|formula.?1"),
+("無料放送候補",r"(^|\W)orf\W*1|m4.?sport|tipik|srf.?info|rtl|rtbf|servus"),
+("その他スポーツ",r"dazn|canal.?\+|eleven.?sport|spor.?tv|diema.?sport|fuji.?tv|フジテレビ|v.?sport|tv3\+"),
+("インドネシア",r"(^|\W)(gtv|inews|rcti|mnctv|trans.?7|trans.?tv|tvri)(\W|$)")]
+for label,pat in groups:
+    found=sorted({str(n)+(" [非表示]" if hidden else "") for n,hidden in rows if n and re.search(pat,str(n),re.I)},key=str.casefold)
+    print("\n==",label,len(found),"==")
+    for n in found: print(n)
+print("\n=== 作業71 完了 ===")
+PY
+```
+
+結果をGoogleフォームに送信。放送局名だけを出力する。検索で見つからないことと、実際に未登録であることを区別する。
+
+---
+
 # 作業70 — 起動直後のフリーズを生きた状態で診断
 
 2026-12-06：Linux再起動直後のKodiで選局不良・フリーズ再発。作業61では再生と正常終了成功、63では起動ロック修正済み。今回は起動時のPVR/EPG読み込み、描画、ディスク負荷を区別する。チャンネルや設定の変更、Kodi終了、再起動はしない。作業64・69を繰り返さない。
