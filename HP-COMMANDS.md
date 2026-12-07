@@ -1,3 +1,30 @@
+# 作業73 — WORLD TV V2：無線LAN・Bluetooth・リモコン対応の準備
+
+2026-12-07 / LANケーブルとキーボードを撤去して、Fire TVリモコンだけで日常視聴できる構成にする。既存の修復版Kodi、PVR、局データ、お気に入り、隔離ネットワークは維持する。
+
+まず下記をHPで一度実行。無線機能と必要ソフトの有無を読み取るだけ。Kodi終了不要。Wi-Fi、Bluetooth、ルーター、Kodi設定は変更しない。パスワードやMAC、SSIDは出力しない。LANケーブルはまだ抜かない。
+
+```bash
+(
+set -eu
+D="$(mktemp -d)"
+curl --proto '=https' -fSs --connect-timeout 8 --max-time 30 --max-filesize 1000000 'https://raw.githubusercontent.com/wayanhiro/world-tv/2ffacc285591f44cf7bf929b6ac652c7b5844f45/v2/worldtv-v2.py' -o "$D/worldtv-v2.py"
+python3 -m py_compile "$D/worldtv-v2.py"
+python3 "$D/worldtv-v2.py" probe
+)
+```
+
+結果をいつものGoogleフォームへ送信。次の段階でBluetoothペアリングとボタン信号取得、隔離Wi-Fi作成、システムメニューの試験を行う。実機結果を確認するまではインストール・自動起動の変更を行わない。
+
+V2ソース・設計・移行手順：
+- [worldtv-v2.py](v2/worldtv-v2.py)
+- [wifi-migration.sh](v2/wifi-migration.sh)
+- [README.md](v2/README.md)
+
+実装試作には、Kodiの画面別キーマップ生成、Linux側の独立メニュー、Kodi単体復旧、電源操作の確認、隔離ルート待ち自動起動、前回チャンネル復元用の任意アドオンを含む。入力コードと無線設定は未確定。Bluetooth復帰、全画面時のグローバルキー動作、アドオン互換性は実機試験必須。REGZAの電源連携は今回の必須条件から外す。
+
+---
+
 # 作業72 — 日本・日本語の登録局を全件抽出
 
 作業71と同じ修復版TVデータベースを読み取り専用で検索。Kodiを終了する必要なし。ネット・設定・お気に入り・DB・M3Uは変更しない。日本の放送局、海外の日本語番組、グループ名にJapan/日本を含む局を抽出する。URLは出力しない。
