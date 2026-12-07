@@ -1,3 +1,36 @@
+# 作業83 — Kodi強制終了と起動を分離したリモコンメニュー
+
+作業82で利用者からリモコン操作・独立メニュー成功の報告。再起動だけはフリーズのため失敗とのこと。作業82のフォームログはまだ未着。原因は断定せず、再起動を「Kodiを強制終了」「Kodiを起動」の別項目に変更。強制終了は確認画面を挟み、現在のユーザーのkodi.binだけにSIGKILLを送り、残存確認を行う。自動再起動しない。通常終了できる時はそちらを優先。強制終了は未保存設定・DB書き込みが失われる可能性あり。PCや他アプリは終了しない。
+
+前の5分試験が終了してターミナルに戻ってから実行。Kodiが固まったままでも実行可能。Bluetooth・キーマップ・パッケージは変更しない。LANは接続したまま。
+
+```bash
+(
+set -euo pipefail
+D="$HOME/.local/state/worldtv-v2/trial79"
+test -f "$D/remote-bridge.py"
+test -f "$D/trial-config.json"
+if pgrep -f '[w]orldtv-remote82\..*/capture.py' >/dev/null; then
+  echo '前の試験をCtrl+Cで終了してから実行してください'; exit 1
+fi
+curl --proto '=https' -fSs --connect-timeout 8 --max-time 30 --max-filesize 1000000 'https://raw.githubusercontent.com/wayanhiro/world-tv/7183e8280f7e1bdd1d553c2fd3ae8a3be35e4b44/v2/worldtv-v2.py' -o "$D/worldtv-v2.py.new"
+python3 -m py_compile "$D/worldtv-v2.py.new"
+mv "$D/worldtv-v2.py.new" "$D/worldtv-v2.py"
+python3 -m py_compile "$D/remote-bridge.py"
+sudo -v
+R="$(sudo mktemp -d /run/worldtv-remote83.XXXXXXXX)"
+trap 'sudo -n rm -f -- "$R/capture.py"; sudo -n rmdir -- "$R"' EXIT
+sudo install -m 700 -o root -g root "$D/remote-bridge.py" "$R/capture.py"
+echo '=== 作業83 / remote trial ==='
+sudo timeout 340s python3 -I "$R/capture.py" capture | python3 "$D/remote-bridge.py" gui
+echo '=== 作業83 終了 ==='
+)
+```
+
+WAKE表示で中央を短押し、REMOTE READY表示後に三本線を押す。「Kodiを強制終了」を選択して確認画面で実行。Kodiが消えたらホーム短押しで起動、または三本線→Kodiを起動。5分間の試験。強制終了の結果や起動エラーをフォームへ送信。電源OFF/PC再起動/スリープは今回は試さなくてよい。新規設定追加なし。常時運用は次段階。
+
+---
+
 # 作業82 — リモコン検出条件を修正して操作試験を再開
 
 作業81（11:44:00）：zz-worldtv-remote81.xml作成成功、既存設定競合なし。専用入力取得だけが Exact Bluetooth remote not found; no grab で停止。BluetoothのPnP情報とLinux入力デバイスのvendor/productは必ずしも同じではない。今回は名称とBluetoothバスで対象を限定し、30秒間スリープ復帰を待つ。名称が一致した機器の実際のIDも記録する。複数のリモコンを識別できない場合は安全停止。通常キーボードは取得しない。
