@@ -1,3 +1,47 @@
+# 作業85 — WORLD TVリモコン常設版を正式導入
+
+利用者が作業84で短押し・長押しとも成功と報告。作業83の強制終了も成功済み。操作仕様は確定。5分制限を廃止し、Bluetooth切断・再接続時にリモコンを取り直す常設プロセスに変更する。Xfceログイン時にリモコンと修復版Kodiを自動起動（既存の競合する自動起動があればKodiの追加起動はしない）。Kodiは隔離ネットワークの経路を確認してから起動。リモコンとKodiは別プロセス・別systemdユニットにして、Kodiの強制終了と起動を従来通り個別に操作する。リモコンの接続が切れてもKodiを勝手に再起動しない。
+
+三本線短押し＝C（コンテキストメニュー）、1秒長押し＝独立システムメニュー。その他ボタンは作業84の仕様を維持。既存のキーマップ、お気に入り、PVR、Bluetooth認証、ネットワーク、ルーター、OSの自動ログイン設定は変更しない。前回のチャンネル自動再生・Bluetoothによるスリープ復帰は別途確認する。
+
+**前の試験を終えてから実行。Kodiは起動したままでOK。LANはまだ抜かない。** リモコンの中央を押す指示が出たら短押し。sudoパスワードはローカルで入力。今回の常設版は初めての導入なので、動作するまではキーボードを外さない。
+
+```bash
+(
+set -euo pipefail
+D="$(mktemp -d)"
+trap 'rm -rf "$D"' EXIT
+curl --proto '=https' -fSs --connect-timeout 8 --max-time 30 --max-filesize 1000000 'https://raw.githubusercontent.com/wayanhiro/world-tv/f6a68dbed8ce17bcaebb4816ffad9faee2ffd0df/v2/install-permanent.sh' -o "$D/install-permanent.sh"
+curl --proto '=https' -fSs --connect-timeout 8 --max-time 30 --max-filesize 1000000 'https://raw.githubusercontent.com/wayanhiro/world-tv/849aa9f2e7bdc8c172cb42852277364c5ec78e1a/v2/remote-permanent.py' -o "$D/remote-permanent.py"
+curl --proto '=https' -fSs --connect-timeout 8 --max-time 30 --max-filesize 1000000 'https://raw.githubusercontent.com/wayanhiro/world-tv/9e57916c12e220a4eb16a55e1bb94121e5513433/v2/worldtv-v2.py' -o "$D/worldtv-v2.py"
+bash -n "$D/install-permanent.sh"
+python3 -m py_compile "$D/remote-permanent.py" "$D/worldtv-v2.py"
+bash "$D/install-permanent.sh"
+)
+```
+
+導入後はターミナルを閉じても動く。5分制限なし。通常視聴、三本線短押しと長押しが引き続き機能するか確認し、出力と結果をフォームへ。リモコンの接続許可はローカルで実際の機器固有IDを確認し、その1台だけudevで現ユーザーに読み取り権限を与える。全キーボードへの権限付与や常時root実行は行わない。固有IDを確認できない場合は安全停止。サービスがactiveでもREMOTE READYの実測が必要。
+
+再起動は今回は不要。安定動作を確認した後、次回のPC起動で自動ログインの有無、修復版Kodiの自動起動、リモコン再接続を検証する。自動ログイン未設定の場合はログイン画面を通る必要がある。Wi-Fiへの移行は既存隔離APを安全に用意した後の別工程。
+
+## 常設版の停止・復元
+
+リモコン機能だけ停止：
+
+```bash
+systemctl --user stop worldtv-remote-v2.service
+```
+
+再開：
+
+```bash
+"$HOME/.local/lib/worldtv-v2/session-start.sh" install
+```
+
+自動起動の停止は `~/.config/autostart/worldtv-remote-v2.desktop` を無効化または削除。完全に権限設定を戻す場合はサービス停止後に、今回追加した `/etc/udev/rules.d/99-worldtv-remote-v2.rules` だけを削除して `sudo udevadm control --reload-rules` を実行し、リモコンを再接続する。既存のキーマップ、Kodi、Bluetoothペアリングを削除しないこと。
+
+---
+
 # 作業84 — 三本線の短押しで右クリック、長押しでシステムメニュー
 
 作業83で利用者からKodi強制終了成功の報告。強制終了と起動を分離したシステムメニュー、既存の上下左右・Enter・Esc、その他のボタン割り当ては維持する。三本線の短押しはKodiでCキー（選択項目のコンテキストメニュー）を送信し、1秒長押しはLinux側の独立システムメニューを開く。長押し後に離しても短押しは発生させない。Kodi以外に短押しでCキーを送らない。長押し判定はリモコンが押下と解放を正しく通知することが前提であり、今回実測する。
