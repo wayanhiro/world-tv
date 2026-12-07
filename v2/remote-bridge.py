@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Job 82: bounded device-specific remote test. Root only reads/grabs the remote.
+"""Job 84: bounded device-specific remote test. Root only reads/grabs the remote.
 GUI and Kodi run as the normal desktop user. No autostart or router changes.
 """
 import os, sys, time, re, subprocess as sp, json
@@ -42,15 +42,34 @@ def capture():
         print("READY",flush=True)
         end=time.monotonic()+300
         last={}
+        menu_down={}
+        menu_sent=set()
+        hold=1.0
         while time.monotonic()<end:
-            ready,_,_=select.select(nodes,[],[],.5)
+            ready,_,_=select.select(nodes,[],[],.08)
             for d in ready:
                 for e in d.read():
                     if e.type!=evdev.ecodes.EV_KEY or e.code not in CODES: continue
                     now=time.monotonic()
+                    if e.code==139:
+                        ident=d.fd
+                        if e.value==1 and ident not in menu_down:
+                            menu_down[ident]=now
+                            menu_sent.discard(ident)
+                        elif e.value==0:
+                            started=menu_down.pop(ident,None)
+                            if started is not None and ident not in menu_sent:
+                                print("MENU_LONG" if now-started>=hold else "MENU_SHORT",flush=True)
+                            menu_sent.discard(ident)
+                        continue
                     if e.value==1 or (e.value==2 and e.code in (103,108,105,106) and now-last.get(e.code,0)>.25):
                         last[e.code]=now
                         print(e.code,flush=True)
+            now=time.monotonic()
+            for ident,started in list(menu_down.items()):
+                if ident not in menu_sent and now-started>=hold:
+                    menu_sent.add(ident)
+                    print("MENU_LONG",flush=True)
     finally:
         for d in nodes:
             try: d.ungrab()
@@ -106,12 +125,28 @@ def gui():
         if line=="READY":
             print("REMOTE READY / 5-minute trial",flush=True)
             continue
-        if not line.isdigit() or int(line) not in CODES: continue
-        code=int(line)
-        if code==139:
+        if line=="MENU_LONG":
             if menu is None or menu.poll() is not None:
                 menu=sp.Popen([sys.executable,str(Path(__file__).resolve()),"menu"],stdin=sp.DEVNULL)
-            print("MENU",flush=True); continue
+            print("MENU_LONG / system menu",flush=True)
+            continue
+        if line=="MENU_SHORT":
+            try:
+                if menu is not None and menu.poll() is None:
+                    print("MENU_SHORT / system menu active; ignored",flush=True)
+                    continue
+                w=sp.check_output(["xdotool","getactivewindow","getwindowname"],text=True,timeout=2).strip()
+                if "kodi" in w.lower():
+                    sp.run(["xdotool","key","--clearmodifiers","c"],timeout=2,check=True)
+                    print("MENU_SHORT / Kodi context menu",flush=True)
+                else:
+                    print("MENU_SHORT / Kodi not focused; ignored",flush=True)
+            except (OSError,sp.SubprocessError) as e:
+                print("Context menu action failed:",type(e).__name__,flush=True)
+            continue
+        if not line.isdigit() or int(line) not in CODES: continue
+        code=int(line)
+        if code==139: continue
         try:
             w=sp.check_output(["xdotool","getactivewindow","getwindowname"],text=True,timeout=2).strip()
             if menu is not None and menu.poll() is None:
