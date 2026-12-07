@@ -1,3 +1,35 @@
+# 作業84 — 三本線の短押しで右クリック、長押しでシステムメニュー
+
+作業83で利用者からKodi強制終了成功の報告。強制終了と起動を分離したシステムメニュー、既存の上下左右・Enter・Esc、その他のボタン割り当ては維持する。三本線の短押しはKodiでCキー（選択項目のコンテキストメニュー）を送信し、1秒長押しはLinux側の独立システムメニューを開く。長押し後に離しても短押しは発生させない。Kodi以外に短押しでCキーを送らない。長押し判定はリモコンが押下と解放を正しく通知することが前提であり、今回実測する。
+
+前の試験を終えてから実行。Kodiは開いたままでよい。キーマップ、Bluetooth、パッケージ、ネットワークは変更しない。前回までの試験コードが動いていた場合はCtrl+Cで止める。今回は5分の操作試験。
+
+```bash
+(
+set -euo pipefail
+D="$HOME/.local/state/worldtv-v2/trial79"
+test -f "$D/worldtv-v2.py"
+test -f "$D/trial-config.json"
+if pgrep -f '[w]orldtv-remote[0-9]+\..*/capture.py' >/dev/null; then
+  echo '前のリモコン試験を終了してから実行してください'; exit 1
+fi
+curl --proto '=https' -fSs --connect-timeout 8 --max-time 30 --max-filesize 1000000 'https://raw.githubusercontent.com/wayanhiro/world-tv/21aac522435872f8210d6b44623114d2446d4d25/v2/remote-bridge.py' -o "$D/remote-bridge.py.new"
+python3 -m py_compile "$D/remote-bridge.py.new"
+mv "$D/remote-bridge.py.new" "$D/remote-bridge.py"
+sudo -v
+R="$(sudo mktemp -d /run/worldtv-remote84.XXXXXXXX)"
+trap 'sudo -n rm -f -- "$R/capture.py"; sudo -n rmdir -- "$R"' EXIT
+sudo install -m 700 -o root -g root "$D/remote-bridge.py" "$R/capture.py"
+echo '=== 作業84 / short and long menu press ==='
+sudo timeout 340s python3 -I "$R/capture.py" capture | python3 "$D/remote-bridge.py" gui
+echo '=== 作業84 終了 ==='
+)
+```
+
+WAKE表示で中央短押し、REMOTE READY表示後に操作。Kodiのテレビ局一覧で1局選択して三本線を短押し、お気に入りへ追加できることを確認。次に三本線を1〜2秒長押ししてシステムメニューが表示されることを確認。戻るでメニューを閉じる。強制終了の再試験は不要。結果をフォームへ。MENU_SHORT / MENU_LONG のログで判定する。成功後に常時運用とWi-Fi移行へ進む。実機での長押し動作はまだ未確認。
+
+---
+
 # 作業83 — Kodi強制終了と起動を分離したリモコンメニュー
 
 作業82で利用者からリモコン操作・独立メニュー成功の報告。再起動だけはフリーズのため失敗とのこと。作業82のフォームログはまだ未着。原因は断定せず、再起動を「Kodiを強制終了」「Kodiを起動」の別項目に変更。強制終了は確認画面を挟み、現在のユーザーのkodi.binだけにSIGKILLを送り、残存確認を行う。自動再起動しない。通常終了できる時はそちらを優先。強制終了は未保存設定・DB書き込みが失われる可能性あり。PCや他アプリは終了しない。
