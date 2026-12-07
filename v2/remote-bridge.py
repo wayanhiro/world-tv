@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Job 80: bounded device-specific remote test. Root only reads/grabs the remote.
+"""Job 81: bounded device-specific remote test. Root only reads/grabs the remote.
 GUI and Kodi run as the normal desktop user. No autostart or router changes.
 """
 import os, sys, time, re, subprocess as sp, json
@@ -7,8 +7,7 @@ from pathlib import Path
 import xml.etree.ElementTree as ET
 
 CODES={103:"Up",108:"Down",105:"Left",106:"Right",96:"Return",158:"Escape",172:"F7",139:"MENU",168:"F9",164:"F10",208:"F11"}
-KODI={103:"F1",108:"F2",105:"F3",106:"F4",96:"F5",158:"F6",172:"F7",168:"F9",164:"F10",208:"F11"}
-KODI={code:"ctrl+shift+"+key for code,key in KODI.items()}
+KODI={**{code:CODES[code] for code in (103,108,105,106,96,158)},**{code:"ctrl+shift+"+CODES[code] for code in (172,168,164,208)}}
 TITLE="WORLD TV SYSTEM"
 HERE=Path(__file__).resolve().parent
 def capture():
@@ -56,14 +55,19 @@ def setup(subnet):
     if not (HERE/"trial-config.json").exists():
         (HERE/"trial-config.json").write_text(json.dumps({"isolated_subnet":subnet,"ipv6_isolation_verified":False}))
     if not m.route_ok(m.config()): raise SystemExit("Isolated route not confirmed")
-    p=m.repair_home()/".kodi/userdata/keymaps/zz-worldtv-remote80.xml"
+    p=m.repair_home()/".kodi/userdata/keymaps/zz-worldtv-remote81.xml"
     root=ET.Element("keymap")
-    globalmap={"f1":"Up","f2":"Down","f3":"Left","f4":"Right","f5":"Select","f6":"Back","f7":"ActivateWindow(FavouritesBrowser)","f9":"noop","f10":"Mute","f11":"ActivateWindow(TVGuide)"}
-    tv={**globalmap,"f1":"ChannelUp","f2":"ChannelDown","f3":"VolumeDown","f4":"VolumeUp","f5":"ActivateWindow(PVROSDChannels)","f9":"Number0"}
+    globalmap={"f7":"ActivateWindow(FavouritesBrowser)","f9":"noop","f10":"Mute","f11":"ActivateWindow(TVGuide)"}
+    tv={**globalmap,"f9":"Number0"}
     # Refuse to override other custom keyboard F-key mappings.
     for old in p.parent.glob("*.xml"):
         if old==p: continue
         tree=ET.parse(old)
+        for section in tree.getroot():
+            for kb in section.findall("keyboard"):
+                for key in kb:
+                    if key.tag.lower() in {"up","down","left","right","return","enter","escape","backspace","delete"}:
+                        print("Existing navigation:",old.name,section.tag,key.tag,key.get("mod",""),(key.text or "").strip())
         for kb in tree.iter("keyboard"):
             if any(x.tag.lower() in globalmap and {"ctrl","shift"}<=set(re.split(r"[, +]+",x.get("mod","").lower())) for x in kb):
                 raise SystemExit("Existing custom F-key mapping: "+old.name+"; no change")
@@ -105,7 +109,7 @@ def gui():
                     continue
                 if code not in (103,108,105,106,96,158): continue
                 key=CODES[code]
-            sp.run(["xdotool","key",key],timeout=2)
+            sp.run(["xdotool","key","--clearmodifiers",key],timeout=2,check=True)
             print("Remote",code,"->",key,flush=True)
         except (OSError,sp.SubprocessError,RuntimeError) as e:
             print("Action failed:",type(e).__name__,flush=True)
