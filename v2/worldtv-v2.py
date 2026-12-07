@@ -91,7 +91,15 @@ def start():
         raise RuntimeError("Another Kodi is running; not starting a duplicate")
     repair_home()
     if not os.access(WRAPPER,os.X_OK): raise RuntimeError("Repair launcher missing")
-    spawn([str(WRAPPER),"fullscreen"])
+    if c.get("launch_via_systemd"):
+        unit="worldtv-kodi-"+str(time.monotonic_ns())
+        rc,_=run(["systemd-run","--user","--quiet","--collect","--unit="+unit,
+                  "--property=Type=exec","--property=ExitType=cgroup",
+                  str(WRAPPER),"fullscreen"],10)
+        if rc: raise RuntimeError("Independent Kodi launch failed")
+        print("Kodi launch requested:",unit,flush=True)
+    else:
+        spawn([str(WRAPPER),"fullscreen"])
 def restart():
     old=pids()
     if any(not is_repair(p) for p in old): raise RuntimeError("Unknown Kodi process; no changes")
