@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Job 81: bounded device-specific remote test. Root only reads/grabs the remote.
+"""Job 82: bounded device-specific remote test. Root only reads/grabs the remote.
 GUI and Kodi run as the normal desktop user. No autostart or router changes.
 """
 import os, sys, time, re, subprocess as sp, json
@@ -14,14 +14,29 @@ def capture():
     if os.geteuid()!=0: raise SystemExit("capture needs root")
     import evdev, select
     nodes=[]
-    for path in evdev.list_devices():
-        try:
-            d=evdev.InputDevice(path)
-            if d.name.strip()=="Amazon Fire TV Remote" and d.info.bustype==5 and d.info.vendor==0x1949 and d.info.product==0x0404:
-                nodes.append(d)
-            else: d.close()
-        except OSError: pass
-    if not nodes: raise SystemExit("Exact Bluetooth remote not found; no grab")
+    deadline=time.monotonic()+30
+    print("WAKE / press center on Fire TV remote",flush=True)
+    while time.monotonic()<deadline:
+        for path in evdev.list_devices():
+            try:
+                d=evdev.InputDevice(path)
+                # PnP modalias and evdev vendor/product may differ. Identify by
+                # the observed Amazon remote name and Bluetooth input bus.
+                if re.fullmatch(r"Amazon Fire TV Remote(?: (?:Keyboard|Consumer Control))?",d.name.strip(),re.I):
+                    print("DEVICE "+d.name+" bus="+hex(d.info.bustype)+" vendor="+hex(d.info.vendor)+" product="+hex(d.info.product),flush=True)
+                    if d.info.bustype==5:
+                        nodes.append(d)
+                        continue
+                d.close()
+            except OSError: pass
+        if nodes: break
+        time.sleep(1)
+    if not nodes: raise SystemExit("Remote Bluetooth input not found after 30 seconds; no grab")
+    if len(nodes)>1:
+        ids={d.uniq for d in nodes}
+        if len(ids)!=1 or not next(iter(ids)):
+            for d in nodes: d.close()
+            raise SystemExit("Multiple ambiguous remote devices; no grab")
     try:
         for d in nodes: d.grab()
         print("READY",flush=True)
@@ -85,6 +100,9 @@ def gui():
     menu=None
     for line in sys.stdin:
         line=line.strip()
+        if line.startswith(("WAKE ","DEVICE ")):
+            print(line,flush=True)
+            continue
         if line=="READY":
             print("REMOTE READY / 5-minute trial",flush=True)
             continue
