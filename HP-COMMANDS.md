@@ -1,3 +1,64 @@
+# 作業77 — リモコン再検出とペアリング再開（削除なし）
+
+作業76では旧登録の削除は成功したが、18秒間の再検索で発見できず停止。2回目の貼り付けも途中でCtrl+C中断。Kodi等への変更なし。今回は先にGUIでリモコンを発見してから処理する。作業74〜76は再実行不要。
+
+1. 元のFire TV Stickの電源を抜いた状態で、MintのBluetoothマネージャーを開き「検索」をクリック。リモコンをHPの近くに置き、ホームを10〜20秒長押し。最大60秒ほど検索する。必要なら新品の電池を試す。
+2. Amazon Fire TV Remoteが表示されたら、まだGUIでペアリングせず、以下を実行。再検出できなければその旨を報告する。既存登録を削除する操作は含まない。
+
+```bash
+python3 - <<'PY'
+import subprocess as s,re,time
+def bt(*args,limit=10):
+    try:
+        p=s.run(["bluetoothctl",*args],capture_output=True,text=True,timeout=limit)
+        return p.returncode,re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]","",p.stdout+p.stderr)
+    except s.TimeoutExpired: return 124,"Timeout"
+def safe(t):
+    return re.sub(r"(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}","[MAC]",t)
+def status(mac):
+    return dict(re.findall(r"^\s*(Paired|Bonded|Trusted|Connected|Blocked):\s*(yes|no)",bt("info",mac)[1],re.M))
+print("=== 作業77 ===",flush=True)
+devices=[]
+for line in bt("devices")[1].splitlines():
+    m=re.match(r"Device ([0-9A-Fa-f:]{17}) (.*)",line)
+    if m and m[2].strip()=="Amazon Fire TV Remote": devices.append(m[1])
+print("Remote candidates:",len(devices),flush=True)
+if len(devices)!=1: raise SystemExit("対象を再検出してから実行。変更なし")
+mac=devices[0]
+st=status(mac)
+print("Before:",st,flush=True)
+if st.get("Blocked")=="yes": raise SystemExit("Blocked; no change")
+if st.get("Paired")=="no":
+    print("ホームを10秒長押し。再ペアリング開始",flush=True)
+    rc,t=bt("--agent","NoInputNoOutput","--timeout","45","pair",mac,limit=50)
+    print("Pair:",rc,safe(t),flush=True)
+time.sleep(2)
+st=status(mac)
+print("After:",st,flush=True)
+if st.get("Bonded")=="yes":
+    if st.get("Trusted")!="yes":
+        rc,t=bt("trust",mac)
+        print("Trust:",rc,safe(t),flush=True)
+    if st.get("Connected")!="yes":
+        rc,t=bt("connect",mac,limit=20)
+        print("Connect:",rc,safe(t),flush=True)
+else:
+    print("Bonded not confirmed; no security bypass.")
+print("Final:",status(mac),flush=True)
+from pathlib import Path
+for d in Path("/sys/class/input").glob("event*"):
+    try:
+        if re.search(r"amazon|fire.?tv", (d/"device/name").read_text(),re.I):
+            print("Remote input node:",d.name)
+    except OSError: pass
+print("=== 作業77 完了 ===")
+PY
+```
+
+結果をフォームに送信。入力が反応する場合はその旨も記載。再検出失敗時は登録削除やBlueZ設定変更を繰り返さず、型番を確認してリモコン固有のリセット手順を検討する。
+
+---
+
 # 作業76 — Fire TVリモコンの認証情報を作り直す
 
 作業75実測：BlueZ 5.72、Paired yes、Bonded no、Trusted no、Connected yes、HID UUIDあり、入力ノード0。bluetoothdが Rejected connection from !bonded device を記録。まず通常の認証付き再ペアリングを1回だけ試す。対象は検出済みのAmazon Fire TV Remoteのみ。他の機器、BlueZセキュリティ、Kodi、Wi-Fi、ルーターは変更しない。
