@@ -1,3 +1,32 @@
+# 作業80 — 既存キーボード設定を残したリモコン操作試験
+
+作業79（11:37:32）：python3-evdev、xdotool導入成功。既存worldtv-navigation49.xmlにFキー割り当てがあったため、キーマップ作成前に安全停止。再インストール、再ペアリングは不要。今回はCtrl+Shift+Fキーの組み合わせに変更し、通常のFキーと既存設定を保持する。Kodiの公式キーマップでサポートされる修飾キーを使う。既存の組み合わせと競合する場合も安全停止する。
+
+Kodiを終了した状態で実行（すでに終了済みならそのまま）。LANは抜かない。5分間だけリモコンを専用操作に切り替える。取得用プロセスは管理者所有の一時ディレクトリ内で動かし、GUI/Kodiは通常ユーザーで動かす。電源操作や自動起動はまだ試さない。
+
+```bash
+(
+set -euo pipefail
+if pgrep -u "$(id -u)" -x kodi.bin >/dev/null; then echo 'Kodiを終了してから実行'; exit 1; fi
+D="$HOME/.local/state/worldtv-v2/trial79"
+mkdir -p "$D"
+curl --proto '=https' -fSs --connect-timeout 8 --max-time 30 --max-filesize 1000000 'https://raw.githubusercontent.com/wayanhiro/world-tv/90829bc2e1c4ac426dd4116653219926f45029c7/v2/remote-bridge.py' -o "$D/remote-bridge.py"
+python3 -m py_compile "$D/remote-bridge.py" "$D/worldtv-v2.py"
+python3 "$D/remote-bridge.py" setup 192.168.78.0/24
+sudo -v
+R="$(sudo mktemp -d /run/worldtv-remote80.XXXXXXXX)"
+trap 'sudo -n rm -f -- "$R/capture.py"; sudo -n rmdir -- "$R"' EXIT
+sudo install -m 700 -o root -g root "$D/remote-bridge.py" "$R/capture.py"
+echo '=== 作業80 / remote trial ==='
+sudo timeout 310s python3 -I "$R/capture.py" capture | python3 "$D/remote-bridge.py" gui
+echo '=== 作業80 終了 ==='
+)
+```
+
+REMOTE READYが出たらホーム短押しで修復版Kodiを起動する。選局・音量・中央・戻る・ホーム・巻き戻し・消音・番組表を確認。三本線で独立メニューを開き、上下・決定・戻るを試す。必要に応じKodi再起動を試す。5分で標準リモコン操作に戻る。途中で止めるならターミナルでCtrl+C。結果をフォームに送信。電源OFF、PC再起動、スリープは今回は選ばない。Kodiで動かないボタンがあれば具体的に記録。追加XMLはzz-worldtv-remote80.xmlのみ。元の設定に戻すならKodiを閉じてそのファイルだけを削除する。旧キーマップには触れない。
+
+---
+
 # 作業79 — リモコン専用操作と独立メニューの5分間試験
 
 作業78（11:28:38）：全11ボタンのEV_KEYを2回取得。103/108/105/106/96/158/172/139/168/164/208。ホームはKEY_HOMEPAGEでFirefoxが開いた。Bluetooth再ペアリング不要。X11の標準ショートカットと競合するため、対象リモコンだけを一時的に取得し、Kodiや独立メニューに専用操作を送る方式にする。PCの通常キーボードは取得しない。
