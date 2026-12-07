@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""Job 79: bounded device-specific remote test. Root only reads/grabs the remote.
+GUI and Kodi run as the normal desktop user. No autostart or router changes.
+"""
+import os, sys, time, re, subprocess as sp, json
+from pathlib import Path
+import xml.etree.ElementTree as ET
+
+CODES={103:"Up",108:"Down",105:"Left",106:"Right",96:"Return",158:"Escape",172:"F7",139:"MENU",168:"F9",164:"F10",208:"F11"}
+KODI={103:"F1",108:"F2",105:"F3",106:"F4",96:"F5",158:"F6",172:"F7",168:"F9",164:"F10",208:"F11"}
+TITLE="WORLD TV SYSTEM"
+HERE=Path(__file__).resolve().parent
+def capture():
+    if os.geteuid()!=0: raise SystemExit("capture needs root")
+    import evdev, select
+    nodes=[]
+    for path in evdev.list_devices():
+        try:
+            d=evdev.InputDevice(path)
+            if d.name.strip()=="Amazon Fire TV Remote" and d.info.bustype==5 and d.info.vendor==0x1949 and d.info.product==0x0404:
+                nodes.append(d)
+            else: d.close()
+        except OSError: pass
+    if not nodes: raise SystemExit("Exact Bluetooth remote not found; no grab")
+    try:
+        for d in nodes: d.grab()
+        print("READY",flush=True)
+        end=time.monotonic()+300
+        last={}
+        while time.monotonic()<end:
+            ready,_,_=select.select(nodes,[],[],.5)
+            for d in ready:
+                for e in d.read():
+                    if e.type!=evdev.ecodes.EV_KEY or e.code not in CODES: continue
+                    now=time.monotonic()
+                    if e.value==1 or (e.value==2 and e.code in (103,108,105,106) and now-last.get(e.code,0)>.25):
+                        last[e.code]=now
+                        print(e.code,flush=True)
+    finally:
+        for d in nodes:
+            try: d.ungrab()
+            except OSError: pass
+            d.close()
+def load():
+    if os.geteuid()==0: raise SystemExit("GUI must not run as root")
+    import importlib.util
+    spec=importlib.util.spec_from_file_location("worldtv",HERE/"worldtv-v2.py")
+    m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+    m.CFG=HERE/"trial-config.json"
+    m.SCRIPT=Path(__file__).resolve()
+    return m
+def setup(subnet):
+    m=load()
+    if m.pids(): raise SystemExit("Close Kodi normally before setup")
+    if not (HERE/"trial-config.json").exists():
+        (HERE/"trial-config.json").write_text(json.dumps({"isolated_subnet":subnet,"ipv6_isolation_verified":False}))
+    if not m.route_ok(m.config()): raise SystemExit("Isolated route not confirmed")
+    p=m.repair_home()/".kodi/userdata/keymaps/zz-worldtv-remote79.xml"
+    root=ET.Element("keymap")
+    globalmap={"f1":"Up","f2":"Down","f3":"Left","f4":"Right","f5":"Select","f6":"Back","f7":"ActivateWindow(FavouritesBrowser)","f9":"noop","f10":"Mute","f11":"ActivateWindow(TVGuide)"}
+    tv={**globalmap,"f1":"ChannelUp","f2":"ChannelDown","f3":"VolumeDown","f4":"VolumeUp","f5":"ActivateWindow(PVROSDChannels)","f9":"Number0"}
+    # Refuse to override other custom keyboard F-key mappings.
+    for old in p.parent.glob("*.xml"):
+        if old==p: continue
+        tree=ET.parse(old)
+        for kb in tree.iter("keyboard"):
+            if any(x.tag.lower() in globalmap for x in kb):
+                raise SystemExit("Existing custom F-key mapping: "+old.name+"; no change")
+    for section,keys in (("global",globalmap),("FullscreenLiveTV",tv),("FullscreenVideo",tv)):
+        k=ET.SubElement(ET.SubElement(root,section),"keyboard")
+        for key,action in keys.items(): ET.SubElement(k,key).text=action
+    xml=ET.tostring(root,encoding="unicode")+"\n"
+    m.owned_write(p,xml)
+    print("Trial keymap added:",p.name)
+    print("Launch repaired Kodi manually; no automatic startup")
+def gui():
+    m=load()
+    if not m.route_ok(m.config()): raise SystemExit("Isolated route not confirmed")
+    print("Waiting for remote capture...",flush=True)
+    menu=None
+    for line in sys.stdin:
+        line=line.strip()
+        if line=="READY":
+            print("REMOTE READY / 5-minute trial",flush=True)
+            continue
+        if not line.isdigit() or int(line) not in CODES: continue
+        code=int(line)
+        if code==139:
+            if menu is None or menu.poll() is not None:
+                menu=sp.Popen([sys.executable,str(Path(__file__).resolve()),"menu"],stdin=sp.DEVNULL)
+            print("MENU",flush=True); continue
+        try:
+            w=sp.check_output(["xdotool","getactivewindow","getwindowname"],text=True,timeout=2).strip()
+            if menu is not None and menu.poll() is None:
+                if code not in (103,108,105,106,96,158): continue
+                sp.run(["wmctrl","-a",TITLE],timeout=2)
+                key=CODES[code]
+            elif "kodi" in w.lower():
+                key=KODI[code]
+            else:
+                if code==172:
+                    if m.pids(): sp.run(["wmctrl","-a","Kodi"],timeout=2)
+                    else: m.start()
+                    continue
+                if code not in (103,108,105,106,96,158): continue
+                key=CODES[code]
+            sp.run(["xdotool","key",key],timeout=2)
+            print("Remote",code,"->",key,flush=True)
+        except (OSError,sp.SubprocessError,RuntimeError) as e:
+            print("Action failed:",type(e).__name__,flush=True)
+    if menu is not None and menu.poll() is None: menu.terminate()
+    print("Trial ended; standard input restored",flush=True)
+def main():
+    a=sys.argv[1]
+    if a=="capture": capture()
+    elif a=="setup": setup(sys.argv[2])
+    elif a=="gui": gui()
+    elif a=="menu": load().menu()
+    elif a=="restart": load().restart()
+    else: raise SystemExit("Unknown action")
+if __name__=="__main__": main()
