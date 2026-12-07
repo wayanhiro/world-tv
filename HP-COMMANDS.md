@@ -1,3 +1,61 @@
+# 作業74 — 無線機能の有効化とFire TVリモコンのペアリング・入力取得
+
+2026-12-07 / 作業73の実測：Intel Wireless 7265、Wi-Fi PHY 1、Bluetooth controller 1、両方soft block=1 / hard block=0。X11、Kodi 20.5、既存修復版ランチャーあり。Python構文チェック成功。追加ハード購入はまだ不要。実際の無線通信はこれから試験する。
+
+## A. 初期準備（LAN接続のまま）
+
+次のコードを一度実行。無線の有効化と不足パッケージ3個の導入のみ。Kodi・OpenWrt・既存プロファイル・自動起動は変更しない。Wi-Fi保存済み接続が存在する場合は家庭側への誤接続を防ぐためWi-Fiを有効にしない。sudoのパスワードはローカルで入力し、フォームに送らない。
+
+```bash
+(
+set -eu
+echo '=== 作業74 A ==='
+sudo rfkill unblock bluetooth
+bluetoothctl power on
+P="$(nmcli -t -f TYPE connection show)"
+N="$(printf '%s\n' "$P" | grep -Ec '^(wifi|802-11-wireless)$' || true)"
+echo "Saved Wi-Fi profiles: $N"
+if [ "$N" -eq 0 ]; then
+  sudo rfkill unblock wifi
+  nmcli radio wifi on
+else
+  echo 'Existing Wi-Fi profiles; leave Wi-Fi unchanged until isolated AP is ready.'
+fi
+sudo apt-get install -y --no-install-recommends xbindkeys python3-tk evtest
+echo '=== radio status ==='
+rfkill list
+bluetoothctl show | grep -E 'Powered:|Pairable:' || true
+nmcli -t -f TYPE,STATE device status
+command -v xbindkeys evtest
+python3 -c 'import tkinter; print("tkinter OK")'
+echo '=== 作業74 A 完了 ==='
+)
+```
+
+パッケージ取得エラーが出た場合はエラーを報告し、無理に別リポジトリを追加しない。Wi-Fi接続先はまだ設定しない。LANを抜かない。
+
+## B. リモコンの接続
+
+1. 元のFire TV Stickが近くで通電している場合は電源を外す。リモコンに電池を入れる。
+2. MintのメニューからBluetooth Manager（Bluetoothマネージャー）を開く。検索を開始し、リモコンのホームボタンを約10秒長押し。
+3. Amazonのリモコンと確認できるデバイスを選び、ペアリング・接続。必要なら信頼設定。別の機器を無理に削除しない。見つからない場合はその結果を報告する。
+
+## C. ボタン入力を取得（ペアリングできた場合）
+
+以下を実行すると小さなxevウィンドウが開く。そのウィンドウにマウスでフォーカスを当て、リモコンを次の順で各1回押す：上、下、左、右、中央、戻る、ホーム、三本線、巻き戻し、再生/停止、早送り。各押下は1秒以上空ける。最後にホームと三本線を各2秒程度長押し。PCのキーボードでは入力しない。終わったらマウスでxevウィンドウを閉じるか75秒で自動終了する。
+
+```bash
+(
+echo '=== 作業74 C / remote keys ==='
+timeout 75s stdbuf -oL xev -event keyboard | awk '/^Key(Press|Release) event/ {kind=$1} /keycode [0-9]+ \(keysym/ {print kind, $0; fflush()}'
+echo '=== 作業74 C 完了 ==='
+)
+```
+
+A・Cの結果とBの接続可否をGoogleフォームへ送信する。キーが一部出ない場合もそのままでよい。X11 keycodeはKodi内部のkey IDとは異なるので、未測定のキー割り当てを断定しない。Wi-Fi隔離APの設定とV2本体導入は次段階。スリープ復帰は未確認。
+
+---
+
 # 作業73 — WORLD TV V2：無線LAN・Bluetooth・リモコン対応の準備
 
 2026-12-07 / LANケーブルとキーボードを撤去して、Fire TVリモコンだけで日常視聴できる構成にする。既存の修復版Kodi、PVR、局データ、お気に入り、隔離ネットワークは維持する。
