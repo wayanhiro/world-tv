@@ -62,7 +62,7 @@ cat > "$TMP/session-start.sh" <<'SH'
 #!/usr/bin/env bash
 set -eu
 systemctl --user import-environment DISPLAY
-if [ -n "$XAUTHORITY" ]; then
+if printenv XAUTHORITY >/dev/null && [ -n "$XAUTHORITY" ]; then
   systemctl --user import-environment XAUTHORITY
 else
   systemctl --user unset-environment XAUTHORITY
