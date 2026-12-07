@@ -1,3 +1,53 @@
+# 作業78 — 接続成功！ Fire TVリモコン全ボタンの信号を取得
+
+作業77（2026-12-07 11:25:06）：Paired/Bonded/Trusted/Connected 全てyes、WakeAllowed yes、入力ノードevent16登録。BlueZのセキュリティ変更なし。作業74〜77の再実行・再ペアリング不要。event番号は変わるので自動検出する。今回はKodiやXfce設定を変更せず、実際のキー入力を取得する。
+
+次のコードを実行。sudoパスワードが必要なら入力してから、xevの小ウィンドウをマウスでクリックしてフォーカスを当てる。
+
+押す順番：上、下、左、右、中央、戻る、ホーム、三本線、巻き戻し、再生/停止、早送り。各ボタンを短く1回、2秒程度間隔を空けて押す。最後にホームと三本線をそれぞれ2秒長押し。今回はホームの10秒長押しは不要。ウィンドウが閉じるまで（最大55秒）PCのキーボードや他のBluetooth機器は操作しない。X11が一部キーを横取りしてもカーネル側で取得する。
+
+```bash
+(
+set -eu
+sudo -v
+D="$(mktemp -d)"
+trap 'rm -rf "$D"' EXIT
+python3 - <<'PY' > "$D/devices"
+from pathlib import Path
+import re
+for p in Path("/sys/class/input").glob("event*"):
+    try:
+        name=(p/"device/name").read_text().strip()
+        if re.search(r"amazon|fire.?tv",name,re.I):
+            print("/dev/input/"+p.name)
+    except OSError: pass
+PY
+if [ ! -s "$D/devices" ]; then
+  echo 'リモコン入力デバイスなし。リモコンの中央を押して復帰させてから再試行'
+  exit 1
+fi
+echo '=== 作業78 / remote input ==='
+while IFS= read -r p; do
+  sudo timeout 55s stdbuf -oL evtest "$p" >"$D/$(basename "$p").log" 2>&1 &
+done < "$D/devices"
+echo 'xevのウィンドウをクリックして、指定順にボタンを押してください（55秒）'
+timeout 55s stdbuf -oL xev -event keyboard >"$D/xev.log" 2>&1 || true
+wait || true
+echo '=== Linux kernel EV_KEY ==='
+while IFS= read -r p; do
+  echo "$(basename "$p")"
+  grep -E '^Event:.*type 1 \(EV_KEY\)' "$D/$(basename "$p").log" || true
+done < "$D/devices"
+echo '=== X11 keys ==='
+awk '/^Key(Press|Release) event/ {kind=$1} /keycode [0-9]+ \(keysym/ {print kind, $0}' "$D/xev.log"
+echo '=== 作業78 完了 ==='
+)
+```
+
+結果をGoogleフォームへ。順番を間違えた場合はその旨を記載する。X11とカーネルの両方を見てキー割り当てを決める。WakeAllowedは実際のスリープ復帰成功を保証しないため、後で試験する。Wi-Fi移行は別工程。
+
+---
+
 # 作業77 — リモコン再検出とペアリング再開（削除なし）
 
 作業76では旧登録の削除は成功したが、18秒間の再検索で発見できず停止。2回目の貼り付けも途中でCtrl+C中断。Kodi等への変更なし。今回は先にGUIでリモコンを発見してから処理する。作業74〜76は再実行不要。
