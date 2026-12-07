@@ -1,3 +1,33 @@
+# 作業79 — リモコン専用操作と独立メニューの5分間試験
+
+作業78（11:28:38）：全11ボタンのEV_KEYを2回取得。103/108/105/106/96/158/172/139/168/164/208。ホームはKEY_HOMEPAGEでFirefoxが開いた。Bluetooth再ペアリング不要。X11の標準ショートカットと競合するため、対象リモコンだけを一時的に取得し、Kodiや独立メニューに専用操作を送る方式にする。PCの通常キーボードは取得しない。
+
+**最初にKodiを通常終了。LANは接続したまま。** 以下を一度実行する。追加パッケージpython3-evdevとxdotool、修復版の専用キーマップ1個だけを追加する。自動起動やルーター設定は変更しない。5分でリモコンの標準操作に戻る。途中で終了するならターミナルを選んでCtrl+C。パスワードはフォームへ送らない。
+
+```bash
+(
+set -eu
+if pgrep -u "$(id -u)" -x kodi.bin >/dev/null; then echo 'Kodiを通常終了してから実行'; exit 1; fi
+sudo apt-get install -y --no-install-recommends python3-evdev xdotool
+D="$HOME/.local/state/worldtv-v2/trial79"
+mkdir -p "$D"
+curl --proto '=https' -fSs --connect-timeout 8 --max-time 30 --max-filesize 1000000 'https://raw.githubusercontent.com/wayanhiro/world-tv/c15e32ad9abed2ab8182efe08c8845e2b5a87277/v2/remote-bridge.py' -o "$D/remote-bridge.py"
+curl --proto '=https' -fSs --connect-timeout 8 --max-time 30 --max-filesize 1000000 'https://raw.githubusercontent.com/wayanhiro/world-tv/2ffacc285591f44cf7bf929b6ac652c7b5844f45/v2/worldtv-v2.py' -o "$D/worldtv-v2.py"
+python3 -m py_compile "$D/remote-bridge.py" "$D/worldtv-v2.py"
+python3 "$D/remote-bridge.py" setup 192.168.78.0/24
+sudo -v
+echo '=== 作業79 / remote trial ==='
+sudo timeout 310s python3 -I "$D/remote-bridge.py" capture | python3 "$D/remote-bridge.py" gui
+echo '=== 作業79 終了 ==='
+)
+```
+
+REMOTE READY が表示されたらホームを短押しして修復版Kodiを起動（または既存の修復版アイコンを使う）。視聴中に上下（選局）、左右（音量）、中央（局一覧）、戻る、ホーム（お気に入り）、巻き戻し（前局）、再生（消音）、早送り（番組表）を試す。三本線で独立メニューが開くか確認。上下と中央で選択、戻るで閉じる。今回は電源OFF・PC再起動・スリープを実行せず、メニュー表示とKodi再起動だけ必要に応じて試す。5分で終了するので、結果をフォームへ。Kodi画面ごとのキー動作、独立メニューの最前面表示は試作であり未検証。入力デバイスのvendor/productが想定と違えば安全停止するため、その場合は報告。
+
+元の設定へ戻す必要がある場合はKodiを終了してから、修復版のuserdata/keymaps/zz-worldtv-remote79.xmlだけを削除する。ほかの設定やデータベースは変更しない。通常キーボードはF1〜F11の一部に追加割り当てがある間だけKodiで影響を受けるが、通常の矢印・Enterは変更しない。
+
+---
+
 # 作業78 — 接続成功！ Fire TVリモコン全ボタンの信号を取得
 
 作業77（2026-12-07 11:25:06）：Paired/Bonded/Trusted/Connected 全てyes、WakeAllowed yes、入力ノードevent16登録。BlueZのセキュリティ変更なし。作業74〜77の再実行・再ペアリング不要。event番号は変わるので自動検出する。今回はKodiやXfce設定を変更せず、実際のキー入力を取得する。
