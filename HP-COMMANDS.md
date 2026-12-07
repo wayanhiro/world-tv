@@ -1,3 +1,75 @@
+# 作業75 — Fire TVリモコン接続とLinux入力の切り分け
+
+作業74 Aは成功。Wi-Fi/Bluetooth有効、xbindkeys/evtest/tkinter導入済み。Cは入力0件。BluetoothマネージャーではAmazon Fire TV Remoteが検出されているが、ボタン反応なし。既存作業の再実行不要。今回は対象リモコンの接続状態、HIDデバイス登録、カーネル入力を直接調べる。BlueZ設定、Kodi、Wi-Fi、ルーターは変更しない。
+
+元Fire TV Stickが通電していれば電源を外す。リモコンをHPの近くに置く。下記を実行したら、指示が表示されている25秒間に上下・中央・戻る・三本線などを何度か押す。sudoを求められたらローカル入力。Bluetoothアドレスは出力しない。
+
+```bash
+(
+set -eu
+echo '=== 作業75 / Bluetooth HID ==='
+bluetoothctl --version
+python3 - <<'PY'
+import subprocess as s,re
+def bt(*args):
+    try: return s.run(["bluetoothctl",*args],text=True,capture_output=True,timeout=8).stdout
+    except s.TimeoutExpired: return ""
+devices=[]
+for line in bt("devices").splitlines():
+    m=re.match(r"Device ([0-9A-Fa-f:]{17}) (.*)",line)
+    if m and re.search(r"Amazon.*(?:Fire|Remote)|Fire TV Remote",m[2],re.I): devices.append(m[1])
+print("Remote candidates:",len(devices))
+for i,mac in enumerate(devices,1):
+    print("Remote",i)
+    for line in bt("info",mac).splitlines():
+        if re.search(r"^\s*(Paired|Bonded|Trusted|Connected|Blocked|ServicesResolved|Icon|Class|UUID):",line):
+            print(line.strip())
+PY
+echo '=== Bluetooth HID modules ==='
+lsmod | grep -E '^(hidp|uhid|hid_generic|bluetooth)\b' || true
+echo '=== Kernel input capture: press remote buttons now (25 sec) ==='
+sudo python3 - <<'PY'
+import time,select,struct,os,re
+from pathlib import Path
+event=struct.Struct("@llHHi")
+fds={}
+seen=set()
+end=time.monotonic()+25
+try:
+    while time.monotonic()<end:
+        for d in Path("/sys/class/input").glob("event*"):
+            try:
+                name=(d/"device/name").read_text().strip()
+                bus=(d/"device/id/bustype").read_text().strip()
+                if not (bus=="0005" or re.search(r"amazon|fire.?tv",name,re.I)): continue
+                if d.name in seen: continue
+                fd=os.open("/dev/input/"+d.name,os.O_RDONLY|os.O_NONBLOCK)
+                fds[fd]=d.name
+                seen.add(d.name)
+                print("Bluetooth input:",d.name,"Fire TV name match:",bool(re.search(r"amazon|fire.?tv",name,re.I)),flush=True)
+            except OSError: pass
+        if not fds: time.sleep(.5); continue
+        ready,_,_=select.select(list(fds),[],[],.5)
+        for fd in ready:
+            try: data=os.read(fd,event.size*64)
+            except OSError:
+                os.close(fd); del fds[fd]; continue
+            for _,_,typ,code,value in event.iter_unpack(data):
+                if typ==1: print(fds[fd],"EV_KEY",code,value,flush=True)
+finally:
+    for fd in fds: os.close(fd)
+print("Bluetooth input nodes observed:",len(seen))
+PY
+echo '=== Bluetooth journal / filtered ==='
+sudo journalctl -u bluetooth -b -n 120 --no-pager -q 2>/dev/null | grep -Ei 'hid|input|auth|bond|pair|connect|reject|fail|error' | sed -E 's/([[:xdigit:]]{2}:){5}[[:xdigit:]]{2}/[MAC]/g; s/([[:xdigit:]]{2}_){5}[[:xdigit:]]{2}/[MAC]/g' | tail -n 25 || true
+echo '=== 作業75 完了 ==='
+)
+```
+
+結果をGoogleフォームへ。Paired/ConnectedとEV_KEYの有無を照合して次の処置を決める。セキュリティ設定緩和やBlueZのダウングレードは現時点では行わない。
+
+---
+
 # 作業74 — 無線機能の有効化とFire TVリモコンのペアリング・入力取得
 
 2026-12-07 / 作業73の実測：Intel Wireless 7265、Wi-Fi PHY 1、Bluetooth controller 1、両方soft block=1 / hard block=0。X11、Kodi 20.5、既存修復版ランチャーあり。Python構文チェック成功。追加ハード購入はまだ不要。実際の無線通信はこれから試験する。
