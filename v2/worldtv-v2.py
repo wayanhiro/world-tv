@@ -111,6 +111,32 @@ def restart():
         time.sleep(1)
     if pids(): raise RuntimeError("Kodi has not stopped; no duplicate launched")
     start()
+def force_stop():
+    # Dedicated TV PC: match only the desktop user's kodi.bin.
+    # pidfd prevents signalling a recycled PID. No automatic restart.
+    require_user()
+    targets=pids()
+    if not targets:
+        print("FORCE STOP: Kodi already stopped",flush=True)
+        return
+    for pid in targets:
+        fd=None
+        try:
+            fd=os.pidfd_open(pid)
+            proc=Path("/proc")/str(pid)
+            if proc.stat().st_uid!=os.getuid() or (proc/"comm").read_text().strip()!="kodi.bin":
+                continue
+            signal.pidfd_send_signal(fd,signal.SIGKILL)
+            print("FORCE STOP: SIGKILL sent to Kodi",pid,flush=True)
+        except (ProcessLookupError,FileNotFoundError): pass
+        finally:
+            if fd is not None: os.close(fd)
+    for _ in range(30):
+        if not pids():
+            print("FORCE STOP: no Kodi process remains",flush=True)
+            return
+        time.sleep(.1)
+    raise RuntimeError("Kodi process still exists; not starting a duplicate")
 def key_tag(parent,key,action):
     if re.fullmatch(r"0x[0-9a-fA-F]+|[0-9]+",key):
         node=ET.SubElement(parent,"key",{"id":key})
@@ -206,7 +232,7 @@ def menu():
     box=tk.Listbox(root,font=("sans",19),bg="#212833",fg="white",selectbackground="#456b9a",height=8,activestyle="none",highlightthickness=0)
     box.pack(fill="both",expand=True,padx=24)
     status=tk.Label(root,text="↑ ↓ 選択　OK 決定　戻る キャンセル",fg="white",bg="#151a22",font=("sans",12),wraplength=650); status.pack(pady=12)
-    choices=[("テレビに戻る",None),("Kodiを起動 / 再起動","restart"),("スリープ","suspend"),("PCを再起動","reboot"),("電源を切る","poweroff"),("メンテナンス（デスクトップ）","desktop")]
+    choices=[("テレビに戻る",None),("Kodiを強制終了","force_stop"),("Kodiを起動","start"),("スリープ","suspend"),("PCを再起動","reboot"),("電源を切る","poweroff"),("メンテナンス（デスクトップ）","desktop")]
     pending=[None]
     def populate(items):
         box.delete(0,"end")
@@ -215,7 +241,20 @@ def menu():
     def reset():
         pending[0]=None; populate([x[0] for x in choices]); status.config(text="↑ ↓ 選択　OK 決定　戻る キャンセル")
     def execute(action):
-        if action=="restart": spawn(["python3",str(SCRIPT),"restart"])
+        if action=="force_stop":
+            try:
+                force_stop()
+            except (RuntimeError,OSError,AttributeError) as e:
+                print("FORCE STOP failed:",e,flush=True)
+                status.config(text="強制終了できませんでした: "+str(e)); return
+        elif action=="start":
+            try:
+                if not route_ok(config()): raise RuntimeError("Isolated network not ready")
+                start()
+                print("START requested",flush=True)
+            except (RuntimeError,OSError,ValueError) as e:
+                print("START failed:",e,flush=True)
+                status.config(text="Kodi起動できませんでした: "+str(e)); return
         elif action=="desktop":
             if shutil.which("wmctrl"): run(["wmctrl","-k","on"])
         elif action in {"suspend","reboot","poweroff"}:
@@ -232,7 +271,7 @@ def menu():
             if action is None: root.destroy()
             elif action=="desktop": execute(action)
             else:
-                pending[0]=action; populate(["キャンセル",label+" を実行"]); status.config(text="実行すると視聴が中断されます。")
+                pending[0]=action; populate(["キャンセル",label+" を実行"]); status.config(text="強制終了は未保存設定を失う可能性があります。" if action=="force_stop" else "実行すると視聴が中断されます。")
         return "break"
     def back(event=None):
         if pending[0]: reset()
