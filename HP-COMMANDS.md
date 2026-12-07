@@ -1,3 +1,33 @@
+# 作業82 — リモコン検出条件を修正して操作試験を再開
+
+作業81（11:44:00）：zz-worldtv-remote81.xml作成成功、既存設定競合なし。専用入力取得だけが Exact Bluetooth remote not found; no grab で停止。BluetoothのPnP情報とLinux入力デバイスのvendor/productは必ずしも同じではない。今回は名称とBluetoothバスで対象を限定し、30秒間スリープ復帰を待つ。名称が一致した機器の実際のIDも記録する。複数のリモコンを識別できない場合は安全停止。通常キーボードは取得しない。
+
+作業81の設定、導入済みパッケージはそのまま使用する。再ペアリング、設定追加、Kodi終了・再起動は不要。LANは接続したまま。コード実行後、WAKEと出たらリモコンの中央を短押し。REMOTE READYと出たらホームを短押ししてKodiを起動し、基本操作と三本線メニューを確認する。すでにKodiが動いている場合はそのまま操作試験を開始する。
+
+```bash
+(
+set -euo pipefail
+D="$HOME/.local/state/worldtv-v2/trial79"
+test -f "$D/trial-config.json"
+test -f "$D/worldtv-v2.py"
+H="$(cat "$HOME/.local/state/worldtv/play61-profile.txt")"
+test -f "$H/.kodi/userdata/keymaps/zz-worldtv-remote81.xml"
+curl --proto '=https' -fSs --connect-timeout 8 --max-time 30 --max-filesize 1000000 'https://raw.githubusercontent.com/wayanhiro/world-tv/b8112ec2118007b307bf7a94c5c6b6b0d523db0c/v2/remote-bridge.py' -o "$D/remote-bridge.py"
+python3 -m py_compile "$D/remote-bridge.py"
+sudo -v
+R="$(sudo mktemp -d /run/worldtv-remote82.XXXXXXXX)"
+trap 'sudo -n rm -f -- "$R/capture.py"; sudo -n rmdir -- "$R"' EXIT
+sudo install -m 700 -o root -g root "$D/remote-bridge.py" "$R/capture.py"
+echo '=== 作業82 / remote trial ==='
+sudo timeout 340s python3 -I "$R/capture.py" capture | python3 "$D/remote-bridge.py" gui
+echo '=== 作業82 終了 ==='
+)
+```
+
+5分間の操作試験。上下左右は通常の矢印、中央Enter、戻るEsc。三本線の独立メニューを優先して試す。電源操作はまだ選ばない。ターミナルでCtrl+Cすると中断可能。結果をフォームへ。今回も実機での専用操作は未確認。リモコンが検出されない場合は再ペアリングせず、入力ノードの名称/バス等を追加で確認する。
+
+---
+
 # 作業81 — キーボードと同じ基本操作＋独立システムメニュー
 
 作業80は未実施のためスキップ。ユーザー希望により、上下左右は矢印、中央はEnter、戻るはEscをそのまま送信する。Kodiの従来のキーマップや画面別ナビゲーションは一切変更しない。EscとBackspaceの使い分けは実際の既存設定と操作感を確認して決定する。ホームはお気に入り（Kodi未起動時は修復版起動）、三本線は独立メニュー、巻き戻しは前局、再生停止は消音、早送りは番組表。追加キーマップは特殊ボタン4個だけ。音量・選局は既存Kodi操作を優先し、上下左右を強制変更しない。
